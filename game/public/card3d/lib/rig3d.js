@@ -6,7 +6,7 @@
 // 骨架是 Tripo 綁的 Mixamo 人形骨架（mixamorig:*）。模型正面朝 +z、y 向上、高度 0..1。
 import * as THREE from 'three';
 export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
- const O=Object.assign({bust:.02,waist:.07,hipw:.05,flare:.028,lit:1,outline:.0016,eye:['0.0205','0.8625','0.0165','0.0120'],skin:'.933,.875,.816',rim:[1,.62,.3],dust:[[1,.5,.18],[1,.86,.5]]},opts);
+ const O=Object.assign({bust:.02,waist:.07,hipw:.05,flare:.028,lit:1,outline:.0016,mouth:['0.0','0.8335','0.0135'],eye:['0.0205','0.8625','0.0165','0.0120'],skin:'.933,.875,.816',rim:[1,.62,.3],dust:[[1,.5,.18],[1,.86,.5]]},opts);
  const B={};root.traverse(o=>{if(o.isBone)B[o.name.replace(/^mixamorig:?/,'')]=o});
  root.updateMatrixWorld(true);
  const rest={},prest={},pinv={},rpos={};
@@ -23,7 +23,7 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
   a[0]=a[1]=a[2]=0}};
 
  // ---- 著色器：輪廓光＋掃光（接在晃胸的 patch 後面）----
- const U={uOut:{value:0},uBody:{value:new THREE.Vector4(O.bust,O.waist,O.hipw,O.flare)},uLit:{value:O.lit},uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
+ const U={uGaze:{value:new THREE.Vector2()},uFace:{value:1},uOut:{value:0},uBody:{value:new THREE.Vector4(O.bust,O.waist,O.hipw,O.flare)},uLit:{value:O.lit},uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
  const patch=m=>{const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{prev&&prev(sh,r);Object.assign(sh.uniforms,U);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D uHM;uniform float uT,uDbgV,uOut;uniform vec4 uBody;uniform vec3 uHang,uCape;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -46,40 +46,70 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
    +uCape*sk+vec3(sin(uT*2.+p.y*13.+p.x*7.),0.,cos(uT*1.6+p.y*10.))*.006*sk;
  transformed=(uQi*vec4(p,1.)).xyz;}`)
    .replace('#include <project_vertex>','#include <project_vertex>\nvVP=-mvPosition.xyz;vVN=normalize(transformedNormal);if(uOut>0.){mvPosition.xyz+=vVN*uOut*(.6+.4*clamp(-mvPosition.z/2.,.3,1.2));vec4 mv2=mvPosition;mv2.z-=uOut*4.;gl_Position=projectionMatrix*mvPosition;gl_Position.z=(projectionMatrix*mv2).z*gl_Position.w/(projectionMatrix*mv2).w;}')   // 深度往後推，內層的面才不會穿出來變黑塊;
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame,uOut,uLit;uniform vec3 uRim,uHandV;uniform vec4 uEye;varying vec3 vMP,vVN,vVP;varying float vHW;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame,uOut,uLit;uniform vec3 uRim,uHandV;uniform vec4 uEye;uniform vec2 uGaze;uniform float uFace;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <dithering_fragment>',`
+vec3 fxFlat=vec3(0.);
 if(uOut>0.){gl_FragColor.rgb=vec3(.17,.07,.06);}else{
 // 賽璐璐光影：左上來光，背光面壓一層偏紫的陰影；皮膚、金屬有硬邊亮面（2D 卡面的畫法），不是寫實打光
 if(uLit>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 l=normalize(vec3(-.45,.6,.66)),v=normalize(vVP),hh=normalize(l+v);
  vec3 c0=gl_FragColor.rgb;float lum=dot(c0,vec3(.3,.59,.11)),sat=max(c0.r,max(c0.g,c0.b))-min(c0.r,min(c0.g,c0.b));
  float sh=smoothstep(-.12,.1,dot(n,l));gl_FragColor.rgb*=mix(vec3(.8,.7,.76),vec3(1.),mix(1.,sh,uLit*(1.-.75*smoothstep(.82,.84,vMP.y)*step(.045,vMP.z))));   // 臉上的陰影減到很淡，免得臉髒
  float skin=smoothstep(.62,.78,lum)*smoothstep(.34,.2,sat)*smoothstep(.02,.07,c0.r-c0.b);
- float gold=smoothstep(.2,.4,c0.r-c0.b)*smoothstep(.45,.65,c0.r)*step(c0.b,c0.g);
- float sp=dot(n,hh);
+ float gold=smoothstep(.2,.4,c0.r-c0.b)*smoothstep(.45,.65,c0.r)*step(c0.b,c0.g)*step(c0.r*.55,c0.g);
+ float sp=dot(n,hh);skin*=1.-smoothstep(.79,.81,vMP.y);   // 頭部不加亮面（臉和頭髮會出現白塊）
  gl_FragColor.rgb+=vec3(1.,.97,.94)*smoothstep(.972,.985,sp)*skin*.5*uLit+vec3(1.,.9,.6)*smoothstep(.93,.97,sp)*gold*.45*uLit;}
 if(uFx>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 v=normalize(vVP);
  float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
  float side=.5+.5*dot(normalize(n.xy+vec2(1e-4)),normalize(vec2(.5,.85)));   // 光從右上後方來
  vec3 add=uRim*rim*(.12+.6*side)*.8;
  float ph=fract(uT/6.),c=mix(-.25,1.55,ph/.45),s=vMP.y+vMP.x*.5;   // UR 掃光：每 6 秒一道
- float band=ph<.45?exp(-pow((s-c)/.03,2.)):0.;add+=vec3(1.,.94,.8)*band*(.2+.55*rim);
+ float band=ph<.45?exp(-pow((s-c)/.03,2.)):0.;add+=vec3(1.,.94,.8)*band*(.2+.55*rim);fxFlat+=vec3(1.,.94,.8)*band*.2;
  add+=uRim*uFlash*(.12+.5*rim);
  float hd=length(-vVP-uHandV);add+=vec3(1.,.55,.2)*uFlame*(exp(-hd*hd/.012)*.55+exp(-hd*hd/.09)*.12*(.6+.4*sin(uT*17.)));   // 掌心火光照在身上
+ float hg=exp(-hd*hd/.012)*.55+exp(-hd*hd/.09)*.12;fxFlat=(fxFlat+vec3(1.,.55,.2)*uFlame*hg+uRim*uFlash*.12)*uFx;   // 重畫的眼睛和嘴也要吃到同樣的掃光、火光，不然會像補丁
  gl_FragColor.rgb+=add*uFx;}
-// 眼睛：臉沒有表情骨架，眼皮直接畫上去（依模型座標找到兩隻眼睛）。uEye＝(左眼閉合, 右眼閉合, 眼神銳利度, 閉眼弧度)
-if(vMP.z>.05&&vMP.y>.848&&vMP.y<.878&&vMP.z<.086-12.*vMP.x*vMP.x){   // 比臉表面突出的是瀏海，不畫
- for(int i=0;i<2;i++){float sx=i==0?-1.:1.;float c=i==0?uEye.x:uEye.y;if(c<.02)continue;
-  vec2 e=(vMP.xy-vec2(sx*${O.eye[0]},${O.eye[1]}))/vec2(${O.eye[2]},${O.eye[3]});float r=length(e);if(r>1.)continue;
-  float u=-sx*e.x;                                   // 往鼻子方向為正
-  // 睫毛線：睜眼時在上緣，閉到底時落在偏下的位置（uEye.w＜0＝一般閉眼的下彎線，＞0＝笑瞇眼的上彎線）
-  float x2=1.-e.x*e.x,open=.56+.13*x2-uEye.z*.23*u,shut=-.38+uEye.w*x2;
-  float line=mix(open,shut,c);
-  float in_=1.-smoothstep(.9,1.,r);
-  float lid=max(smoothstep(-.05,.05,e.y-line),smoothstep(.7,.95,c))*in_;   // 線以上是眼皮；快閉上時線以下也蓋掉
-  vec3 skin=vec3(${O.skin})*(1.-.06*smoothstep(.45,0.,abs(e.y-line)));
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,skin,lid);
-  float lash=(1.-smoothstep(.07,.17,abs(e.y-line)))*in_*smoothstep(.02,.1,c)*(1.-smoothstep(.75,1.,abs(e.x)));
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.2,.12,.07),lash);}}
+// 臉：Tripo 生出來的是圓圓的娃娃眼，跟 2D 卡面的眼神完全不同（✅ Jay 2026-12-10：這項最重要）。
+// 臉沒有表情骨架，所以眼睛整個用著色器重畫成 2D 卡面那種上挑的細長眼（依模型座標定位），嘴也重畫成壞笑。
+// uEye＝(左眼閉合, 右眼閉合, 未用, 閉眼弧度)；uGaze＝眼珠看的方向
+if(uFace>0.&&vMP.z>.05&&vMP.y>.82&&vMP.y<.878&&vMP.z<.086-12.*vMP.x*vMP.x){
+ vec3 SK=vec3(${O.skin})+fxFlat,LASH=vec3(.27,.13,.11);
+ // 眼下淡淡的腮紅
+ for(int i=0;i<2;i++){float sx=i==0?-1.:1.;float bl=1.-smoothstep(.2,1.,length((vMP.xy-vec2(sx*.027,.8475))/vec2(.014,.0075)));gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.96,.7,.68),bl*.3);}
+ for(int i=0;i<2;i++){float sx=i==0?-1.:1.;float c=i==0?uEye.x:uEye.y;
+  vec2 m=(vMP.xy-vec2(sx*${O.eye[0]},${O.eye[1]}))/${O.eye[2]};float rr=length((m-vec2(sx*.1,.02))/vec2(1.34,.86));if(rr>1.)continue;
+  float cover=1.-smoothstep(.86,1.,rr);
+  vec3 col=SK;
+  float o=sx*m.x,sl=.2;float xr=o*cos(sl)+m.y*sin(sl),yr=-o*sin(sl)+m.y*cos(sl);   // 外眼角上挑
+  float t=xr/.8,k=max(1.-t*t,0.);
+  float yu=t<=1.?.32*pow(k,.62)+.03:.03+(t-1.)*.55,yl=-.19*pow(k,.8);
+  float shut=-.1+uEye.w*k*.5;float yuc=mix(yu,shut,c),ylc=mix(min(yl,yuc-.001),yuc,smoothstep(.55,.95,c));
+  float aa=.035;
+  float inX=step(abs(t),1.);
+  float open=inX*smoothstep(-aa,aa,yr-ylc)*smoothstep(-aa,aa,yuc-yr);
+  // 眼白（上緣有眼皮的陰影）
+  vec3 eye=vec3(.98,.96,.95)*(1.-.3*smoothstep(yuc-.2,yuc,yr));
+  // 虹膜：金色，上深下亮，外圈一圈深色；瞳孔細長；左上一顆高光
+  vec2 ic=vec2(sx*uGaze.x,.02+uGaze.y);vec2 dq=vec2(xr,yr)-ic;float d=length(dq),R=.345;
+  vec3 iris=mix(vec3(1.,.93,.62),vec3(.86,.6,.2),smoothstep(-R*.7,R*.8,dq.y));
+  iris*=1.-.42*smoothstep(R*.74,R,d);
+  iris=mix(iris,vec3(.45,.24,.07),(1.-smoothstep(.7,1.,length(dq/vec2(.06,.17))))*.85);
+  eye=mix(eye,iris,1.-smoothstep(R-.03,R,d));
+  eye=mix(eye,vec3(1.),1.-smoothstep(.05,.075,length(dq-vec2(-sx*.12,.13))));
+  col=mix(col,eye+fxFlat,open);
+  // 上睫毛：越往外越粗，眼尾往上翹出去
+  float th=(.05+.065*smoothstep(-1.,1.,t))*(1.-smoothstep(1.,1.38,t))*smoothstep(-1.12,-.85,t);
+  float dy=yr-yuc;col=mix(col,LASH,smoothstep(-aa,0.,dy)*(1.-smoothstep(th,th+aa,dy))*step(.001,th));
+  // 下眼線（外側半段）、雙眼皮線
+  col=mix(col,vec3(.42,.22,.18),(1.-smoothstep(.0,.035,abs(yr-ylc+.015)))*smoothstep(.0,.35,t)*inX*(1.-smoothstep(.8,1.,c))*.8);
+  col=mix(col,vec3(.62,.4,.36),(1.-smoothstep(.0,.03,abs(dy-th-.09)))*smoothstep(-.75,-.4,t)*(1.-smoothstep(.7,1.,t))*(1.-smoothstep(.3,.6,c))*.7);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,col,cover);}
+ // 嘴：一邊嘴角比較高的壞笑
+ {vec2 m=(vMP.xy-vec2(${O.mouth[0]},${O.mouth[1]}))/${O.mouth[2]};float rr=length((m+vec2(0.,.12))/vec2(1.15,.85));
+  if(rr<1.){float cover=1.-smoothstep(.7,1.,rr);vec3 col=SK;
+   float t=m.x/.78,y=-.1+.2*t*t+.1*t;float w=(.022+.022*(1.-t*t))*(1.-smoothstep(.8,1.,abs(t)));
+   col=mix(col,vec3(.58,.27,.26),(1.-smoothstep(w,w+.035,abs(m.y-y)))*step(.001,w));
+   col=mix(col,vec3(.93,.72,.7),(1.-smoothstep(.0,.12,abs(m.y-y+.13)))*(1.-smoothstep(.2,.55,abs(t)))*.5);   // 下唇一點粉
+   gl_FragColor.rgb=mix(gl_FragColor.rgb,col,cover);}}}
 }
 if(uDbg>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.,1.,.3),clamp(vHW,0.,1.)*.8);
 #include <dithering_fragment>`)};
@@ -169,7 +199,7 @@ void main(){float ph=fract(uT*(.9+sd.y*.9)+sd.x);float w=1.-ph;
  // ---- 狀態 ----
  const st={t:0,on:true,hang:V(),gv:V(),cape:V(),cv:V(),head:V(),hv:V(),body:V(),bv:V(),arm:V(),av:V(),flinch:0,fv:0,flash:0,bob:0,bobv:0,
   bodyPose:'stand',bp:Object.assign({},BODY.stand),act:null,actT:0,next:2.2,seq:0,auto:true,
-  blink:0,blinkAt:1.5,wink:0,winkEye:0,happy:0,cool:.36,flame:0};
+  blink:0,blinkAt:1.5,wink:0,winkEye:0,happy:0,cool:.22,gaze:new THREE.Vector2(),flame:0};
  const spring=(x,vv,tg,k,d,dt)=>{vv.addScaledVector(tg.clone().sub(x).multiplyScalar(k).addScaledVector(vv,-d),dt);x.addScaledVector(vv,dt)};
  let lastAz=null,lastEl=0;const T=V(),cen=new THREE.Vector3(0,0.5,0),Z=V(),ex=V();
  // ---- 招牌動作：會自己輪流做，也可以用點的觸發 ----
@@ -199,8 +229,10 @@ void main(){float ph=fract(uT*(.9+sd.y*.9)+sd.x);float w=1.-ph;
   if(t>st.blinkAt){st.blink=1;st.blinkAt=t+1.8+Math.random()*3.5+(Math.random()<.2?-1.5:0)}
   st.blink=Math.max(0,st.blink-dt*7);st.wink=Math.max(0,st.wink-dt*1.5);st.happy=Math.max(0,st.happy-dt*1.3);
   const bl=Math.sin(Math.min(1,st.blink)*Math.PI),wk=Math.min(1,st.wink*2.5),hp=Math.min(1,st.happy*2.5);
-  const coolNow=st.cool+(st.act&&(st.act.name==='point'||st.act.name==='chin')?.12:0)-(st.act&&st.act.name==='wave'?.2:0);
+  const coolNow=st.cool+(st.act&&(st.act.name==='point'||st.act.name==='chin')?.06:0)-(st.act&&st.act.name==='wave'?.25:0);
   const base=Math.max(coolNow,0),cl=[Math.max(base,bl,hp,st.winkEye===0?wk:0),Math.max(base,bl,hp,st.winkEye===1?wk:0)];
+  // 眼珠看向鏡頭（轉手機時眼睛會跟著你）
+  st.gaze.x+=(THREE.MathUtils.clamp(az*.55-st.head.y*.5,-.16,.16)-st.gaze.x)*Math.min(1,dt*8);st.gaze.y+=(THREE.MathUtils.clamp(el*.4+st.head.x*.4,-.07,.08)-st.gaze.y)*Math.min(1,dt*8);U.uGaze.value.copy(st.gaze);
   U.uEye.value.set(cl[0],cl[1],1-Math.max(hp,wk),THREE.MathUtils.lerp(-.22,.6,Math.max(hp,wk)));
   // 彈簧
   const bp=st.bp,bt=BODY[st.bodyPose],rb=1-Math.exp(-dt*4.5);for(const k in bt)if(k!=='knee')bp[k]+=(bt[k]-bp[k])*rb;
