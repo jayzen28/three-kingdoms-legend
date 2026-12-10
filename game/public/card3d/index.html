@@ -87,7 +87,7 @@ const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
 r.setPixelRatio(Math.min(devicePixelRatio,2));r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.NeutralToneMapping;r.setClearColor(0,0);
 const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,5/7,0.01,100);
 // 視角：以上半身為中心繞一圈（球面座標）。tilt.x＝左右（方位角），tilt.y＝上下（仰角），單位：度
-const T=new THREE.Vector3(0,0.55,0.02),DIST=2.05,MAXAZ=38,MAXEL=30;
+const T=new THREE.Vector3(0,0.55,0.02),DIST=2.05,MAXAZ=26.6,MAXEL=21; // ✅ Jay 2026-12-10：轉的角度減少 30%
 const ctl={enabled:true,target:T};
 const tilt={x:0,y:0},want={x:0,y:0};
 const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils.degToRad(tilt.y);
@@ -115,6 +115,7 @@ loadModel('model.glb').then(g=>{const m=g.scene;
  // ✅ Jay 2026-12-10：無打光（原色）最像 Tripo 上看到的樣子
  m.traverse(o=>{if(o.isMesh){const p=o.material;o.material=new THREE.MeshBasicMaterial({map:p.map,side:p.side})}});
  J=createJiggle(m,{camera:cam,dom:cv,controls:ctl});m.traverse(o=>{if(o.isMesh)J.patch(o.material)});
+ J.P.max*=1.3; // ✅ Jay 2026-12-10：胸部晃動幅度增加 30%
  s.add(m);load.remove();
 }).catch(e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
 
@@ -127,8 +128,8 @@ const onOri=e=>{if(e.beta==null)return;gotSensor=true;
  if(!base)base={b,g:gm};
  // 慢慢把「正前方」跟上目前拿手機的姿勢，換個姿勢拿也不會一直歪
  base.b+=(b-base.b)*0.004;base.g+=(gm-base.g)*0.004;
- want.y=THREE.MathUtils.clamp((base.b-b)*1.25,-MAXEL,MAXEL);
- want.x=THREE.MathUtils.clamp((gm-base.g)*1.25,-MAXAZ,MAXAZ)};
+ want.y=THREE.MathUtils.clamp((base.b-b)*0.875,-MAXEL,MAXEL);
+ want.x=THREE.MathUtils.clamp((gm-base.g)*0.875,-MAXAZ,MAXAZ)};
 const startSensor=()=>{addEventListener('deviceorientation',onOri);
  // 晃手機：手機往哪邊加速，胸部就往反方向甩（慣性），再彈回來
  let gx=null;
@@ -151,7 +152,7 @@ else if(DOE)startSensor();
 let drag=null;
 card.addEventListener('pointerdown',e=>{if(e.target===go)return;drag={x:e.clientX,y:e.clientY,tx:want.x,ty:want.y,id:e.pointerId};card.setPointerCapture(e.pointerId)});
 card.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const w=card.clientWidth;
- want.x=THREE.MathUtils.clamp(drag.tx+(e.clientX-drag.x)/w*90,-MAXAZ,MAXAZ);want.y=THREE.MathUtils.clamp(drag.ty-(e.clientY-drag.y)/w*90,-MAXEL,MAXEL)});
+ want.x=THREE.MathUtils.clamp(drag.tx+(e.clientX-drag.x)/w*63,-MAXAZ,MAXAZ);want.y=THREE.MathUtils.clamp(drag.ty-(e.clientY-drag.y)/w*63,-MAXEL,MAXEL)});
 const up=e=>{if(drag&&e.pointerId===drag.id){drag=null;if(!gotSensor){want.x=0;want.y=0}}};
 card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
 
