@@ -20,6 +20,13 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
 .slab3d>b{font-size:24px;color:#ecd391;letter-spacing:.08em}
 .slab3d .rk{display:flex;align-items:center;gap:6px;padding:2px 10px;font-weight:700;font-size:15px;color:#fff1d2;background:rgba(20,15,10,.78);box-shadow:inset 0 0 0 1px var(--gold)}
 .slab3d .rk .rx{font-size:20px}.slab3d .rk i{font-style:normal;color:var(--gold-hi)}
+.bigart.cfx.d3{background-size:122% auto;background-position:calc(50% - var(--tx) * 48%) calc(30% - var(--ty) * 32%)} /* 背景是最遠的一層：視差加大 */
+.mist3d{position:absolute;inset:-8%;z-index:0;pointer-events:none;transform:translate(calc(var(--tx) * 9px),calc(var(--ty) * 6px));
+ background:radial-gradient(60% 26% at 30% 92%,rgba(200,235,215,.22),transparent 70%),radial-gradient(50% 22% at 78% 86%,rgba(230,215,180,.16),transparent 70%),radial-gradient(70% 40% at 50% 40%,rgba(255,225,170,.10),transparent 70%);animation:mist3d 14s ease-in-out infinite alternate}
+.fog3d{position:absolute;left:-10%;right:-10%;bottom:-2%;height:22%;z-index:3;pointer-events:none;transform:translate(calc(var(--tx) * -16px),calc(var(--ty) * -6px));
+ background:radial-gradient(45% 60% at 25% 100%,rgba(205,230,215,.30),transparent 72%),radial-gradient(40% 55% at 80% 100%,rgba(215,225,205,.24),transparent 72%),linear-gradient(to top,rgba(8,14,10,.55),transparent);animation:fog3d 11s ease-in-out infinite alternate}
+@keyframes mist3d{to{background-position:6% -3%,-5% 2%,0 2%}}
+@keyframes fog3d{from{filter:blur(0)}to{filter:blur(1px);opacity:.8}}
 .tip3d{margin:8px 0 0;text-align:center;font-size:12px;color:#bdb096;text-wrap:balance}
 </style>
 <script>window.SG=window.SG||{};window.CARDFX_MANUAL=true;</script>
@@ -28,7 +35,9 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
 <div id="modal" class="over show"><div id="modal-body" class="scroll">
  <div class="dtop"><span class="seg"><button class="chip on" type="button" data-m="s">簡潔版</button><button class="chip" type="button" data-m="g">一般版</button></span></div>
  <div class="bigart cd UR f-shu v5 s" id="card">
+  <div class="mist3d" aria-hidden="true"></div>
   <canvas id="cv" role="img" aria-label="關銀屏 3D 立繪"></canvas>
+  <div class="fog3d" aria-hidden="true"></div>
   <div class="load3d" id="load">正在載入模型…</div>
   <span class="nm">關銀屏</span>
   <div class="cdinfo"><div class="nmrow"><b class="name">關銀屏</b><span class="tag fill f-shu">蜀</span><span class="tag">刺客</span><span class="tag red">UR</span><span class="tag">UR 6★</span></div>
@@ -36,7 +45,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
    <div class="stat hpl"><span>兵力</span><b>6,300</b></div><div class="skill"><b>特技</b><span>尚未開放</span></div></div>
  </div>
  <div class="slab3d" id="slab"><b class="kai">關銀屏</b><span class="tag fill f-shu">蜀</span><span class="rk"><span class="rx rx-UR"><u data-t="UR"><b>UR</b></u></span><i>★★★★★★</i></span></div>
- <p class="tip3d" id="hint">傾斜手機換角度，也可以拖曳卡面。點胸部或甩手機會晃。</p>
+ <p class="tip3d" id="hint">傾斜手機換角度，也可以拖曳卡面。點頭、身體、錘子都有反應，甩手機頭髮和胸部會晃。</p>
 </div></div>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/jsm/"}}</script>
@@ -45,6 +54,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {createJiggle} from './lib/jiggle.js';
+import {createFX} from './lib/fx3d.js';
 {
 const card=document.getElementById('card'),cv=document.getElementById('cv'),load=document.getElementById('load'),hint=document.getElementById('hint');
 // 遊戲的卡面特效（UR 彩虹邊、閃光、金粉、右上角特效開關）
@@ -60,13 +70,15 @@ const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils
 placeCam();
 const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
 new ResizeObserver(size).observe(card);size();
-let J=null;
+let J=null,F=null;
 // 輕量版模型（約 1.8 MB）：只留無打光需要的顏色貼圖
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=g.scene;
  // ✅ Jay 2026-12-10：無打光（原色）
  m.traverse(o=>{if(o.isMesh){const p=o.material;o.material=new THREE.MeshBasicMaterial({map:p.map,side:p.side})}});
  J=createJiggle(m,{camera:cam,dom:cv,controls:ctl});m.traverse(o=>{if(o.isMesh)J.patch(o.material)});
  J.P.max*=1.3; // ✅ Jay 2026-12-10：胸部晃動幅度增加 30%
+ // ✅ Jay 2026-12-10：頭髮／裙擺飄動、呼吸、擺頭、點擊反應、UR 輪廓光／掃光／錘子發光、景深光塵（右上「特效」開關一起控制發光類）
+ F=createFX(m,{camera:cam,dom:cv,jiggle:J,isOn:()=>!SG.CardFX||SG.CardFX.isOn()});
  s.add(m);load.remove();
 },e=>{load.textContent='正在載入模型… '+(e.total?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1048576).toFixed(1)+' MB')},
  e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
@@ -91,9 +103,9 @@ const startSensor=()=>{addEventListener('deviceorientation',onOri);
    if(!gx)gx={x:g.x,y:g.y,z:g.z};gx.x+=(g.x-gx.x)*.1;gx.y+=(g.y-gx.y)*.1;gx.z+=(g.z-gx.z)*.1;ax=g.x-gx.x;ay=g.y-gx.y;az=g.z-gx.z}
   else return;
   const m=Math.hypot(ax,ay,az);if(m<0.6)return;
-  const f=Math.min(m,30)/m*0.0042;J.push(new THREE.Vector3(-ax*f,-ay*f,-az*f*0.4))});
+  const f=Math.min(m,30)/m*0.0042;const v=new THREE.Vector3(-ax*f,-ay*f,-az*f*0.4);J.push(v);F&&F.push(v.multiplyScalar(1.5))});
  setTimeout(()=>{if(!gotSensor)hint.textContent='點一下畫面就會開啟體感。讀不到感測的話，也可以拖曳卡面換角度。'},2500);
- addEventListener('deviceorientation',()=>{hint.textContent='傾斜手機換角度，也可以拖曳卡面。點胸部或甩手機會晃。'},{once:true})};
+ addEventListener('deviceorientation',()=>{hint.textContent='傾斜手機換角度，也可以拖曳卡面。點頭、身體、錘子都有反應，甩手機頭髮和胸部會晃。'},{once:true})};
 // ✅ Jay 2026-12-10：體感預設開啟。一進來就開始聽感測；需要授權的瀏覽器（iPhone 等）在第一次碰畫面時自動要授權，不用另外按鈕
 const DOE=window.DeviceOrientationEvent;let asked=false;
 startSensor();
@@ -114,12 +126,13 @@ card.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;c
 const up=e=>{if(drag&&e.pointerId===drag.id){drag=null;if(!gotSensor){want.x=0;want.y=0}}};
 card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
 
+window.__c3d={get F(){return F},get J(){return J},want};
 const clock=new THREE.Clock();
 const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);
  const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;placeCam();
  // 卡面閃光、粒子視差跟著同一個角度走
  if(FX&&(gotSensor||drag||Math.abs(tilt.x)+Math.abs(tilt.y)>.3))SG.CardFX.tilt(tilt.x/MAXAZ,-tilt.y/MAXEL);
- if(J)J.update(dt);r.render(s,cam);requestAnimationFrame(loop)};
+ if(J)J.update(dt);if(F)F.update(dt);r.render(s,cam);requestAnimationFrame(loop)};
 loop();
 }
 </script>
