@@ -86,6 +86,10 @@ if(uFace>0.&&vMP.z>.05&&vMP.y>.818&&vMP.y<.89&&abs(vMP.x)<.04&&vMP.z<.086-12.*vM
  {vec2 m=(vMP.xy-vec2(${O.mouth[0]},${O.mouth[1]}))/${O.mouth[2]};float rr=length((m+vec2(0.,.12))/vec2(1.3,.85));
   if(rr<1.){gl_FragColor.rgb=mix(gl_FragColor.rgb,SK,1.-smoothstep(.7,1.,rr));gl_FragColor.rgb=mix(gl_FragColor.rgb,ft.rgb+fxFlat,ft.a);}}}
 }
+// 眉毛：原圖的眉毛是畫在瀏海上面的（動漫畫法），所以這一帶不管瀏海都貼
+if(uFace>0.&&vMP.z>.05&&vMP.y>.8725&&vMP.y<.889&&abs(vMP.x)<.04){vec4 fb=texture2D(uFT,vec2((vMP.x+.04)/.08,(vMP.y-.815)/.08));float up=smoothstep(.8725,.8745,vMP.y);
+ if(vMP.z<.086-12.*vMP.x*vMP.x)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(${O.skin})+fxFlat,up*(1.-smoothstep(.03,.036,abs(vMP.x))));   // 模型自己的眉毛先蓋掉
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,fb.rgb*vec3(.8,.6,.6),fb.a*up);}
 if(uDbg>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.,1.,.3),clamp(vHW,0.,1.)*.8);
 #include <dithering_fragment>`)};
   const pk=m.customProgramCacheKey;m.customProgramCacheKey=()=>(pk?pk.call(m):'')+'+rig';m.needsUpdate=true};
