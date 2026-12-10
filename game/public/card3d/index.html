@@ -53,7 +53,7 @@ const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
 r.setPixelRatio(Math.min(devicePixelRatio,2));r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.NeutralToneMapping;r.setClearColor(0,0);
 const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,832/1216,0.01,100);
 // 視角：以上半身為中心繞（球面座標）。tilt.x＝左右，tilt.y＝上下，單位：度
-const T=new THREE.Vector3(-0.04,0.5,0.02),DIST=2.0,MAXAZ=26.6,MAXEL=21; // ✅ Jay 2026-12-10：轉的角度減少 30%
+const T=new THREE.Vector3(0.035,0.5,0.02),DIST=2.0,MAXAZ=26.6,MAXEL=21; // ✅ Jay 2026-12-10：轉的角度減少 30%
 const ctl={enabled:true,target:T},tilt={x:0,y:0},want={x:0,y:0};
 const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils.degToRad(tilt.y);
  cam.position.set(T.x+DIST*Math.cos(el)*Math.sin(az),T.y+DIST*Math.sin(el),T.z+DIST*Math.cos(el)*Math.cos(az));cam.lookAt(T);cam.updateMatrixWorld()};
@@ -72,11 +72,13 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
 
 // ---- 體感：手機上方往前傾 → 從上往下看；下方往前傾 → 從下往上看；左右傾 → 從左右看 ----
-let base=null,gotSensor=false;
+let base=null,gotSensor=false;const cal=[];
 const onOri=e=>{if(e.beta==null)return;gotSensor=true;
  let b=e.beta,gm=e.gamma||0;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
  if(so===90){[b,gm]=[-gm,b]}else if(so===-90||so===270){[b,gm]=[gm,-b]}
- if(!base)base={b,g:gm};
+ // 有些手機第一筆是 0 或還沒穩：先收 12 筆再取平均當「正前方」，避免一開就往後仰（✅ Jay 2026-12-10 回報）
+ if(!base){if(b===0&&gm===0)return;cal.push([b,gm]);if(cal.length<12)return;
+  base={b:cal.slice(4).reduce((a,x)=>a+x[0],0)/(cal.length-4),g:cal.slice(4).reduce((a,x)=>a+x[1],0)/(cal.length-4)}}
  base.b+=(b-base.b)*0.004;base.g+=(gm-base.g)*0.004;   // 慢慢跟上拿手機的姿勢
  want.y=THREE.MathUtils.clamp((base.b-b)*0.875,-MAXEL,MAXEL);
  want.x=THREE.MathUtils.clamp((gm-base.g)*0.875,-MAXAZ,MAXAZ)};
