@@ -1,10 +1,11 @@
 // 胸部晃動：頂點著色器裡讓胸部表面依彈簧位移變形（中心動最多、邊緣幾乎不動）
 // 範圍參數可在「調整範圍」模式裡用點選與滑桿修改，存在 localStorage。
 import * as THREE from 'three';
-const KEY='sgl-jiggle-v2';
+const KEY0='sgl-jiggle-v2';
 // ✅ Jay 2026-12-10 自己調好的範圍
-const DEF={b:[{c:[-0.05,0.555,0.257],rx:0.175,ry:0.17,d:0.25},{c:[0.1,0.555,0.227],rx:0.115,ry:0.145,d:0.23}],max:0.085,k:225,damp:3.7,soft:0.9};
-export function createJiggle(root,{camera,dom,controls}){
+const DEF0={b:[{c:[-0.05,0.555,0.257],rx:0.175,ry:0.17,d:0.25},{c:[0.1,0.555,0.227],rx:0.115,ry:0.145,d:0.23}],max:0.085,k:225,damp:3.7,soft:0.9};
+export function createJiggle(root,{camera,dom,controls,key,def}){
+ const KEY=key||KEY0,DEF=def||DEF0;   // 換角色時傳自己的範圍與儲存名稱
  let P=JSON.parse(JSON.stringify(DEF));
  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.b&&s.b.length===2)P=Object.assign(P,s)}catch(e){}
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}};
@@ -19,7 +20,11 @@ export function createJiggle(root,{camera,dom,controls}){
    .replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(uShow>0.5){float a=uSel<0.5?vJW.x:vJW.y,b=uSel<0.5?vJW.y:vJW.x;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.15,.25),clamp(a,0.,1.)*.75);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.2,.6,1.),clamp(b,0.,1.)*.45);}')};
   m.customProgramCacheKey=()=>'jiggle';m.needsUpdate=true};
  let mesh=null;
- root.traverse(o=>{if(o.isMesh){mesh=o;o.updateMatrix();U.uQ.value.copy(o.matrix);U.uQi.value.copy(o.matrix).invert();o.frustumCulled=false}});
+ root.updateMatrixWorld(true);
+ root.traverse(o=>{if(o.isMesh){mesh=o;o.updateMatrix();
+  // 有骨架的模型：頂點到模型座標的換算藏在骨頭的反綁定矩陣裡（壓縮後還含量化的縮放），要在還沒擺姿勢前用骨頭算出來
+  if(o.isSkinnedMesh)U.uQ.value.copy(root.matrixWorld).invert().multiply(o.skeleton.bones[0].matrixWorld).multiply(o.skeleton.boneInverses[0]);else U.uQ.value.copy(o.matrix);
+  U.uQi.value.copy(U.uQ.value).invert();o.frustumCulled=false}});
  const pos=[new THREE.Vector3(),new THREE.Vector3()],vel=[new THREE.Vector3(),new THREE.Vector3()],tgt=[new THREE.Vector3(),new THREE.Vector3()];
  const S={amp:1,t:0,edit:false,sel:0};
  const impulse=(i,v)=>{const a=S.amp*P.max/0.06;vel[i].addScaledVector(v,a);vel[1-i].addScaledVector(v,a*0.5)};

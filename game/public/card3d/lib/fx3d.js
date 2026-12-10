@@ -123,13 +123,14 @@ void main(){vec3 p=position;p.y+=mod(uT*(.015+sd.x*.02)+sd.y,1.)*.3-.15;p.x+=sin
  const bounce=()=>{st.sv-=.32;push(new THREE.Vector3(.05,.08,.03));jiggle&&jiggle.kick(new THREE.Vector3(0,.35,.05))};
  const hammer=()=>{st.flash=1;bounce()};
  const rc=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
- dom.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId}});
- dom.addEventListener('pointerup',e=>{if(!down||e.pointerId!==down.id)return;const d=down;down=null;
+ // 卡面會把指標抓走（拖曳換角度用），放開的事件到不了畫布，所以按下聽卡面、放開聽整頁
+ (dom.parentElement||dom).addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('button'))return;down={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId}},true);
+ addEventListener('pointerup',e=>{if(!down||e.pointerId!==down.id)return;const d=down;down=null;
   if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>8||performance.now()-d.t>400||!mesh)return;
   const r=dom.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
   rc.setFromCamera(ndc,camera);const h=rc.intersectObject(mesh,false)[0];if(!h)return;
   const p=mesh.parent.worldToLocal(h.point.clone());
   if(p.x<R.hammerX&&p.y>R.hammerY-0.04)hammer();else if(p.y>R.headY[0]+0.02)nod();else bounce()});
- dom.addEventListener('pointercancel',()=>{down=null});
+ addEventListener('pointercancel',()=>{down=null});
  return {update,push,nod,bounce,hammer,U,st};
 }
