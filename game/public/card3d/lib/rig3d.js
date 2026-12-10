@@ -23,7 +23,7 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
   a[0]=a[1]=a[2]=0}};
 
  // ---- 著色器：輪廓光＋掃光（接在晃胸的 patch 後面）----
- const U={uFT:{value:null},uGaze:{value:new THREE.Vector2()},uFace:{value:1},uOut:{value:0},uBody:{value:new THREE.Vector4(O.bust,O.waist,O.hipw,O.flare)},uLit:{value:O.lit},uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
+ const U={uFT:{value:null},uGaze:{value:new THREE.Vector2()},uFace:{value:1},uHeadY:{value:0},uOut:{value:0},uBody:{value:new THREE.Vector4(O.bust,O.waist,O.hipw,O.flare)},uLit:{value:O.lit},uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
  const patch=m=>{const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{prev&&prev(sh,r);Object.assign(sh.uniforms,U);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D uHM;uniform float uT,uDbgV,uOut;uniform vec4 uBody;uniform vec3 uHang,uCape;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -46,9 +46,10 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
    +uCape*sk+vec3(sin(uT*2.+p.y*13.+p.x*7.),0.,cos(uT*1.6+p.y*10.))*.006*sk;
  transformed=(uQi*vec4(p,1.)).xyz;}`)
    .replace('#include <project_vertex>','#include <project_vertex>\nvVP=-mvPosition.xyz;vVN=normalize(transformedNormal);if(uOut>0.){mvPosition.xyz+=vVN*uOut*(.6+.4*clamp(-mvPosition.z/2.,.3,1.2));vec4 mv2=mvPosition;mv2.z-=uOut*4.;gl_Position=projectionMatrix*mvPosition;gl_Position.z=(projectionMatrix*mv2).z*gl_Position.w/(projectionMatrix*mv2).w;}')   // 深度往後推，內層的面才不會穿出來變黑塊;
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame,uOut,uLit;uniform vec3 uRim,uHandV;uniform vec4 uEye;uniform vec2 uGaze;uniform float uFace;uniform sampler2D uFT;varying vec3 vMP,vVN,vVP;varying float vHW;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame,uOut,uLit;uniform vec3 uRim,uHandV;uniform vec4 uEye;uniform vec2 uGaze;uniform float uFace;uniform sampler2D uFT;uniform float uHeadY;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <dithering_fragment>',`
 vec3 fxFlat=vec3(0.);
+if(uHeadY>0.&&vMP.y>uHeadY)discard;   // 2D 頭：3D 的頭整顆不畫
 if(uOut>0.){gl_FragColor.rgb=vec3(.17,.07,.06);}else{
 // 賽璐璐光影：左上來光，背光面壓一層偏紫的陰影；皮膚、金屬有硬邊亮面（2D 卡面的畫法），不是寫實打光
 if(uLit>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 l=normalize(vec3(-.45,.6,.66)),v=normalize(vVP),hh=normalize(l+v);
@@ -86,6 +87,7 @@ if(uFace>0.&&vMP.z>.05&&vMP.y>.818&&vMP.y<.89&&abs(vMP.x)<.04&&vMP.z<.086-12.*vM
  {vec2 m=(vMP.xy-vec2(${O.mouth[0]},${O.mouth[1]}))/${O.mouth[2]};float rr=length((m+vec2(0.,.12))/vec2(1.3,.85));
   if(rr<1.){gl_FragColor.rgb=mix(gl_FragColor.rgb,SK,1.-smoothstep(.7,1.,rr));gl_FragColor.rgb=mix(gl_FragColor.rgb,ft.rgb+fxFlat,ft.a);}}}
 }
+if(uHeadY>0.&&uOut<=0.){vec3 c=gl_FragColor.rgb;float hm=smoothstep(.55,.35,max(c.g,c.b)/max(c.r,.001))*step(.12,c.r);gl_FragColor.rgb=mix(c,c*vec3(.97,1.,1.)+vec3(.02,.2,.2)*c.r,hm);}   // 3D 後髮的顏色往原圖頭髮靠
 if(uDbg>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.,1.,.3),clamp(vHW,0.,1.)*.8);
 #include <dithering_fragment>`)};
   const pk=m.customProgramCacheKey;m.customProgramCacheKey=()=>(pk?pk.call(m):'')+'+rig';m.needsUpdate=true};
@@ -185,7 +187,7 @@ void main(){float ph=fract(uT*(.9+sd.y*.9)+sd.x);float w=1.-ph;
   point:{dur:2.6,arm:'point',body:'point'},      // 指向前方（下令）
   wave:{dur:2.0,arm:'wave',body:'wave'},
  };
- const ORDER=['flame','flip','chin','point'];
+ const ORDER=O.head?['flame','flip','point']:['flame','flip','chin','point'];   // 2D 頭時不做托下巴（手會擋到臉）
  const play=(name,side)=>{const a=ACTS[name];if(!a)return;if(st.act)endAct();st.act={name,side:side||'p',fired:false};st.actT=0;arms[st.act.side].pose=a.arm;st.bodyPose=a.body};
  const endAct=()=>{if(!st.act)return;const A_=arms[st.act.side];A_.pose=st.act.side==='n'?'hip':'relaxed';st.bodyPose='stand';st.act=null;st.next=st.t+3.2+Math.random()*2.5};
  const update=dt=>{dt=Math.min(dt,1/30);st.t+=dt;const t=st.t;U.uT.value=t;
@@ -262,5 +264,18 @@ void main(){float ph=fract(uT*(.9+sd.y*.9)+sd.x);float w=1.-ph;
   if(best==='head')nod();else if(best==='L'||best==='R')wave((best==='L')===(sL>0)?'p':'n');else if(best==='body')flinchDo()});
  addEventListener('pointercancel',()=>{down=null});
  if(O.face){const ft=new THREE.TextureLoader().load(O.face);ft.colorSpace=THREE.NoColorSpace;ft.generateMipmaps=false;ft.minFilter=THREE.LinearFilter;U.uFT.value=ft}else U.uFace.value=0;
- return {outline,update,push,nod,wave,flinch:flinchDo,play,ACTS,POSE,BODY,arms,B,U,st,O,sL};
+ // ── 2D 頭：原圖的頭（臉＋頭髮＋髮飾）做成一片，永遠正對鏡頭，跟著 3D 的頭骨移動和歪頭 ──
+ let head=null;
+ if(O.head){const H=Object.assign({src:'head.png',w:600,h:430,px:300,py:330,unit:.00035,scale:1,fwd:.03,up:0,roll0:0,rollK:.8,cut:.805},O.head);
+  root.updateMatrixWorld(true);const S=(wp('HeadTop_End').y-wp('LeftToeBase').y)/.95;   // 模型單位→世界
+  const tx=new THREE.TextureLoader().load(H.src);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;
+  const u=H.unit*S*H.scale,g=new THREE.PlaneGeometry(H.w*u,H.h*u);g.translate((H.w/2-H.px)*u,(H.py-H.h/2)*u,0);
+  const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,toneMapped:false}));mesh.renderOrder=2;mesh.frustumCulled=false;
+  const rw=prest.Head.clone().multiply(rest.Head).invert(),q=new THREE.Quaternion(),v=V(),ci=new THREE.Quaternion(),rz=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1);
+  U.uHeadY.value=H.cut;U.uFace.value=0;
+  head={mesh,H,S,roll:0,update(){if(!mesh.parent){let p=root;while(p.parent)p=p.parent;p.add(mesh)}
+    B.Head.getWorldQuaternion(q).multiply(rw);ci.copy(camera.quaternion).invert();v.set(0,1,0).applyQuaternion(q).applyQuaternion(ci);
+    head.roll=Math.atan2(-v.x,v.y);rz.setFromAxisAngle(Z,(head.roll-H.roll0)*H.rollK);mesh.quaternion.copy(camera.quaternion).multiply(rz);
+    B.Head.getWorldPosition(mesh.position);v.set(0,H.up*S,H.fwd*S).applyQuaternion(camera.quaternion);mesh.position.add(v)}}}
+ return {outline,update:dt=>{update(dt);if(head){root.updateMatrixWorld(true);head.update()}},push,nod,wave,flinch:flinchDo,play,ACTS,POSE,BODY,arms,B,U,st,O,sL,get head(){return head}};
 }
