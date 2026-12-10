@@ -65,6 +65,7 @@ export function createJiggle(root,{camera,dom,controls}){
  const setEdit=on=>{S.edit=on;U.uShow.value=on?1:0};
  const select=i=>{S.sel=i;U.uSel.value=i};
  const reset=()=>{P=JSON.parse(JSON.stringify(DEF));sync();save()};
+ const push=v=>{const a=S.amp*P.max/0.06;vel[0].addScaledVector(v,a);vel[1].addScaledVector(v,a*0.9)};
  const kick=v=>{impulse(0,v);impulse(1,v.clone().multiplyScalar(0.8))};
- return {patch,update,shake,kick,S,get P(){return P},sync,save,setEdit,select,reset};
+ return {patch,update,shake,kick,push,S,get P(){return P},sync,save,setEdit,select,reset};
 }

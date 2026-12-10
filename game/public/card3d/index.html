@@ -108,18 +108,10 @@ const fx={pb:document.getElementById('pb'),pf:document.getElementById('pf'),P:[]
    g.fillStyle=gr;g.beginPath();g.arc(x,y,rad*4,0,6.283);g.fill()}}}};
 fx.init();new ResizeObserver(size).observe(card);size();
 let J=null;
-const toBlob=u=>{const c=u.indexOf(','),mt=u.slice(5,c).split(';')[0],b64=u.slice(c+1);let a;
- if(Uint8Array.fromBase64)a=Uint8Array.fromBase64(b64);else{const s=atob(b64);a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)}
- return URL.createObjectURL(new Blob([a],{type:mt}))};
-const loadModel=async url=>{const res=await fetch(url);if(!res.ok)throw new Error('HTTP '+res.status);
- const total=+res.headers.get('content-length')||0,rd=res.body.getReader(),parts=[];let got=0;
- for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
-  load.textContent='正在載入模型… '+(total?Math.round(got/total*100)+'%':(got/1048576).toFixed(1)+' MB')}
- load.textContent='正在解析模型…';
- const j=JSON.parse(await new Blob(parts).text());
- for(const k of ['buffers','images'])(j[k]||[]).forEach(x=>{if(x.uri&&x.uri.startsWith('data:'))x.uri=toBlob(x.uri)});
- return new Promise((ok,no)=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(JSON.stringify(j),'',ok,no))};
-loadModel('model.json').then(g=>{const m=g.scene;
+// 輕量版模型（約 1.8 MB）：只留無打光需要的顏色貼圖，25 萬面
+const loadModel=url=>new Promise((ok,no)=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(url,ok,e=>{
+ load.textContent='正在載入模型… '+(e.total?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1048576).toFixed(1)+' MB')},no));
+loadModel('model.glb').then(g=>{const m=g.scene;
  // ✅ Jay 2026-12-10：無打光（原色）最像 Tripo 上看到的樣子
  m.traverse(o=>{if(o.isMesh){const p=o.material;o.material=new THREE.MeshBasicMaterial({map:p.map,side:p.side})}});
  J=createJiggle(m,{camera:cam,dom:cv,controls:ctl});m.traverse(o=>{if(o.isMesh)J.patch(o.material)});
@@ -138,8 +130,15 @@ const onOri=e=>{if(e.beta==null)return;gotSensor=true;
  want.y=THREE.MathUtils.clamp((base.b-b)*1.25,-MAXEL,MAXEL);
  want.x=THREE.MathUtils.clamp((gm-base.g)*1.25,-MAXAZ,MAXAZ)};
 const startSensor=()=>{addEventListener('deviceorientation',onOri);
- addEventListener('devicemotion',e=>{const a=e.acceleration;if(!a||!J||a.x==null)return;const m=Math.hypot(a.x,a.y,a.z);
-  if(m>7&&performance.now()-lastKick>350){lastKick=performance.now();J.kick(new THREE.Vector3(-a.x,a.y,0).normalize().multiplyScalar(Math.min(m/14,1)*0.55))}});
+ // 晃手機：手機往哪邊加速，胸部就往反方向甩（慣性），再彈回來
+ let gx=null;
+ addEventListener('devicemotion',e=>{if(!J)return;let ax,ay,az;
+  if(e.acceleration&&e.acceleration.x!=null){({x:ax,y:ay,z:az}=e.acceleration)}
+  else if(e.accelerationIncludingGravity&&e.accelerationIncludingGravity.x!=null){const g=e.accelerationIncludingGravity;
+   if(!gx)gx={x:g.x,y:g.y,z:g.z};gx.x+=(g.x-gx.x)*.1;gx.y+=(g.y-gx.y)*.1;gx.z+=(g.z-gx.z)*.1;ax=g.x-gx.x;ay=g.y-gx.y;az=g.z-gx.z}
+  else return;
+  const m=Math.hypot(ax,ay,az);if(m<0.6)return;
+  const f=Math.min(m,30)/m*0.0042;J.push(new THREE.Vector3(-ax*f,-ay*f,-az*f*0.4))});
  setTimeout(()=>{if(!gotSensor)hint.textContent='這裡讀不到手機的傾斜感測，先用手指拖曳卡面換角度。'},2500)};
 let lastKick=0;
 const DOE=window.DeviceOrientationEvent;
