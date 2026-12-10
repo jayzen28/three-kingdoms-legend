@@ -85,7 +85,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  J=createJiggle(m,{camera:cam,dom:cv,controls:ctl,key:'sgl-jiggle-zhouyu2',def:CHEST});m.traverse(o=>{if(o.isMesh)J.patch(o.material)});
  J.S.breathe=0.0042; // 跟關銀屏同比例（✅ Jay 2026-12-10：呼吸起伏要明顯），這個模型是全身、尺寸較小
  // 有骨架：待機、看鏡頭、揮手等動作由骨頭帶（lib/rig3d.js）；UR 輪廓光／掃光／火星（右上「特效」開關一起控制）
- F=createRig(m,{camera:cam,dom:cv,jiggle:J,isOn:()=>!SG.CardFX||SG.CardFX.isOn()});if(Q.has('rest'))F.st.on=false;
+ F=createRig(m,{camera:cam,dom:cv,jiggle:J,isOn:()=>!SG.CardFX||SG.CardFX.isOn(),opts:{face:'face.png'}});if(Q.has('rest'))F.st.on=false;
  s.add(m);load.remove();
 },e=>{load.textContent='正在載入模型… '+(e.total?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1048576).toFixed(1)+' MB')},
  e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
