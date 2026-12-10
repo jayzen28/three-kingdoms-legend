@@ -6,7 +6,7 @@
 // 骨架是 Tripo 綁的 Mixamo 人形骨架（mixamorig:*）。模型正面朝 +z、y 向上、高度 0..1。
 import * as THREE from 'three';
 export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
- const O=Object.assign({eye:['0.0205','0.8625','0.0165','0.0120'],skin:'.933,.875,.816',rim:[1,.62,.3],dust:[[1,.5,.18],[1,.86,.5]]},opts);
+ const O=Object.assign({bust:.02,waist:.07,hipw:.05,flare:.028,lit:1,outline:.0016,eye:['0.0205','0.8625','0.0165','0.0120'],skin:'.933,.875,.816',rim:[1,.62,.3],dust:[[1,.5,.18],[1,.86,.5]]},opts);
  const B={};root.traverse(o=>{if(o.isBone)B[o.name.replace(/^mixamorig:?/,'')]=o});
  root.updateMatrixWorld(true);
  const rest={},prest={},pinv={},rpos={};
@@ -23,22 +23,40 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
   a[0]=a[1]=a[2]=0}};
 
  // ---- 著色器：輪廓光＋掃光（接在晃胸的 patch 後面）----
- const U={uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
+ const U={uOut:{value:0},uBody:{value:new THREE.Vector4(O.bust,O.waist,O.hipw,O.flare)},uLit:{value:O.lit},uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
  const patch=m=>{const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{prev&&prev(sh,r);Object.assign(sh.uniforms,U);
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D uHM;uniform float uT,uDbgV;uniform vec3 uHang,uCape;varying vec3 vMP,vVN,vVP;varying float vHW;')
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D uHM;uniform float uT,uDbgV,uOut;uniform vec4 uBody;uniform vec3 uHang,uCape;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>
 {vec3 p=(uQ*vec4(transformed,1.)).xyz;vMP=p;
  // 頭髮：這個模型頭髮沒有骨頭，用貼圖顏色認（紅色＝頭髮），離頭越遠飄越多；髮根不動
  vec3 tc=texture2D(uHM,uv).rgb;float red=(1.-smoothstep(.22,.42,max(tc.g,tc.b)/max(tc.r,.02)))*smoothstep(.02,.06,tc.r);
  float hw=red*smoothstep(.78,.5,p.y);
  float sk=0.;
+ // 身材：Tripo 把比例縮成普通人，這裡照 2D 卡面拉回來（胸部往前外撐、腰收、臀寬）。手臂（|x| 大）不動
+ float torso=1.-smoothstep(.1,.135,abs(p.x));
+ for(int i=0;i<2;i++){float sx=i==0?-1.:1.;vec3 c=vec3(sx*.043,.706,.1),b=vec3(sx*.03,.71,.02);
+  vec3 dd=(p-c)/vec3(.07,.075,.075);float w=(1.-smoothstep(.35,1.,length(dd)))*step(.03,p.z)*torso;
+  p+=normalize(p-b)*uBody.x*w;p.y-=uBody.x*.25*w;}
+ float wy=(1.-smoothstep(0.,.05,abs(p.y-.628)))*torso;p.xz=mix(p.xz,vec2(0.,.03)+(p.xz-vec2(0.,.03))*(1.-uBody.y),wy);
+ float hy=(1.-smoothstep(0.,.07,abs(p.y-.535)))*torso;p.x*=1.+uBody.z*hy;p.z=mix(p.z,.03+(p.z-.03)*(1.+uBody.z*.6),hy*step(p.z,.03));
+ // 頭髮往外飛散（2D 卡面是大片散開）
+ p.x+=sign(p.x)*hw*hw*uBody.w*(.8+.2*sin(uT*.8));p.z-=hw*hw*uBody.w*.4;
  vHW=uDbgV>1.5?red:hw;
- p+=uHang*hw+vec3(sin(uT*2.3+p.y*14.),sin(uT*1.7+p.x*9.)*.3,cos(uT*1.9+p.y*11.))*.007*hw
+ p+=uHang*hw+vec3(sin(uT*2.3+p.y*14.),sin(uT*1.7+p.x*9.)*.3,cos(uT*1.9+p.y*11.))*.011*hw
    +uCape*sk+vec3(sin(uT*2.+p.y*13.+p.x*7.),0.,cos(uT*1.6+p.y*10.))*.006*sk;
  transformed=(uQi*vec4(p,1.)).xyz;}`)
-   .replace('#include <project_vertex>','#include <project_vertex>\nvVP=-mvPosition.xyz;vVN=normalize(transformedNormal);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame;uniform vec3 uRim,uHandV;uniform vec4 uEye;varying vec3 vMP,vVN,vVP;varying float vHW;')
+   .replace('#include <project_vertex>','#include <project_vertex>\nvVP=-mvPosition.xyz;vVN=normalize(transformedNormal);if(uOut>0.){mvPosition.xyz+=vVN*uOut*(.6+.4*clamp(-mvPosition.z/2.,.3,1.2));vec4 mv2=mvPosition;mv2.z-=uOut*4.;gl_Position=projectionMatrix*mvPosition;gl_Position.z=(projectionMatrix*mv2).z*gl_Position.w/(projectionMatrix*mv2).w;}')   // 深度往後推，內層的面才不會穿出來變黑塊;
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame,uOut,uLit;uniform vec3 uRim,uHandV;uniform vec4 uEye;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <dithering_fragment>',`
+if(uOut>0.){gl_FragColor.rgb=vec3(.17,.07,.06);}else{
+// 賽璐璐光影：左上來光，背光面壓一層偏紫的陰影；皮膚、金屬有硬邊亮面（2D 卡面的畫法），不是寫實打光
+if(uLit>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 l=normalize(vec3(-.45,.6,.66)),v=normalize(vVP),hh=normalize(l+v);
+ vec3 c0=gl_FragColor.rgb;float lum=dot(c0,vec3(.3,.59,.11)),sat=max(c0.r,max(c0.g,c0.b))-min(c0.r,min(c0.g,c0.b));
+ float sh=smoothstep(-.12,.1,dot(n,l));gl_FragColor.rgb*=mix(vec3(.8,.7,.76),vec3(1.),mix(1.,sh,uLit*(1.-.75*smoothstep(.82,.84,vMP.y)*step(.045,vMP.z))));   // 臉上的陰影減到很淡，免得臉髒
+ float skin=smoothstep(.62,.78,lum)*smoothstep(.34,.2,sat)*smoothstep(.02,.07,c0.r-c0.b);
+ float gold=smoothstep(.2,.4,c0.r-c0.b)*smoothstep(.45,.65,c0.r)*step(c0.b,c0.g);
+ float sp=dot(n,hh);
+ gl_FragColor.rgb+=vec3(1.,.97,.94)*smoothstep(.972,.985,sp)*skin*.5*uLit+vec3(1.,.9,.6)*smoothstep(.93,.97,sp)*gold*.45*uLit;}
 if(uFx>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 v=normalize(vVP);
  float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
  float side=.5+.5*dot(normalize(n.xy+vec2(1e-4)),normalize(vec2(.5,.85)));   // 光從右上後方來
@@ -62,10 +80,18 @@ if(vMP.z>.05&&vMP.y>.848&&vMP.y<.878&&vMP.z<.086-12.*vMP.x*vMP.x){   // 比臉�
   gl_FragColor.rgb=mix(gl_FragColor.rgb,skin,lid);
   float lash=(1.-smoothstep(.07,.17,abs(e.y-line)))*in_*smoothstep(.02,.1,c)*(1.-smoothstep(.75,1.,abs(e.x)));
   gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.2,.12,.07),lash);}}
+}
 if(uDbg>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.,1.,.3),clamp(vHW,0.,1.)*.8);
 #include <dithering_fragment>`)};
   const pk=m.customProgramCacheKey;m.customProgramCacheKey=()=>(pk?pk.call(m):'')+'+rig';m.needsUpdate=true};
  root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;U.uHM.value=o.material.map;patch(o.material)}});
+ // 墨線勾邊：同一個模型再畫一次背面、沿法線往外推一點點、塗成深色（跟著骨架、頭髮、胸部一起動）
+ let outline=null;
+ if(O.outline>0){let src=null;root.traverse(o=>{if(o.isSkinnedMesh&&!src)src=o});
+  if(src){const om=new THREE.MeshBasicMaterial({map:src.material.map,side:THREE.BackSide});jiggle&&jiggle.patch(om);patch(om);
+   const prev=om.onBeforeCompile;om.onBeforeCompile=(sh,r)=>{prev(sh,r);sh.uniforms.uOut={value:O.outline}};
+   const pk=om.customProgramCacheKey;om.customProgramCacheKey=()=>pk.call(om)+'+out';
+   outline=new THREE.SkinnedMesh(src.geometry,om);outline.bind(src.skeleton,src.bindMatrix);outline.frustumCulled=false;outline.renderOrder=-1;src.parent.add(outline)}}
 
  // ---- 粒子：往上飄的火星，分佈在人物前後（前面的只放兩側，不擋身體）----
  const pr=Math.min(devicePixelRatio,2),v3=a=>`vec3(${a.map(x=>x.toFixed(3)).join(',')})`;
@@ -228,5 +254,5 @@ void main(){float ph=fract(uT*(.9+sd.y*.9)+sd.x);float w=1.-ph;
    if(!B[k])continue;const [x,y]=scr(k,r),dd=Math.hypot(e.clientX-x,e.clientY-y);if(dd<bd){bd=dd;best=act}}
   if(best==='head')nod();else if(best==='L'||best==='R')wave((best==='L')===(sL>0)?'p':'n');else if(best==='body')flinchDo()});
  addEventListener('pointercancel',()=>{down=null});
- return {update,push,nod,wave,flinch:flinchDo,play,ACTS,POSE,BODY,arms,B,U,st,O,sL};
+ return {outline,update,push,nod,wave,flinch:flinchDo,play,ACTS,POSE,BODY,arms,B,U,st,O,sL};
 }
