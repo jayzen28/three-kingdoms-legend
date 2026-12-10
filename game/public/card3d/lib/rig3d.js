@@ -75,8 +75,8 @@ if(uFace>0.&&vMP.z>.05&&vMP.y>.818&&vMP.y<.89&&abs(vMP.x)<.04&&vMP.z<.086-12.*vM
  vec3 SK=vec3(${O.skin})+fxFlat,LASH=vec3(.25,.13,.11);
  vec4 ft=texture2D(uFT,vec2((vMP.x+.04)/.08,(vMP.y-.815)/.08));
  for(int i=0;i<2;i++){float sx=i==0?-1.:1.;float c=i==0?uEye.x:uEye.y;
-  vec2 m=(vMP.xy-vec2(sx*${O.eye[0]},${O.eye[1]}))/${O.eye[2]};float rr=length((m-vec2(sx*.1,.02))/vec2(1.34,.86));if(rr>1.)continue;
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,SK,1.-smoothstep(.86,1.,rr));          // 先把模型原本的眼睛蓋成皮膚
+  vec2 m=(vMP.xy-vec2(sx*${O.eye[0]},${O.eye[1]}))/${O.eye[2]};float rr=length((m-vec2(sx*.2,.0))/vec2(1.62,.9));if(rr>1.)continue;
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,SK,1.-smoothstep(.8,1.,rr));          // 先把模型原本的眼睛蓋成皮膚
   gl_FragColor.rgb=mix(gl_FragColor.rgb,ft.rgb+fxFlat,ft.a);
   if(c>.02){float t=m.x/.95,k=max(1.-t*t,0.),line=mix(.62,-.3+uEye.w*k*.45,c);
    float in_=1.-smoothstep(.8,1.,length(m/vec2(1.05,.7)));
