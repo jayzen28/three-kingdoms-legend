@@ -26,7 +26,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
 <script src="../js/cardfx.js"></script>
 </head><body class="lux">
 <div id="modal" class="over show"><div id="modal-body" class="scroll">
- <div class="dtop"><span class="seg"><button class="chip on" type="button" data-m="s">簡潔版</button><button class="chip" type="button" data-m="g">一般版</button></span><span class="grow" style="flex:1"></span><button class="dx" id="go" type="button" hidden>開啟體感</button></div>
+ <div class="dtop"><span class="seg"><button class="chip on" type="button" data-m="s">簡潔版</button><button class="chip" type="button" data-m="g">一般版</button></span></div>
  <div class="bigart cd UR f-shu v5 s" id="card">
   <canvas id="cv" role="img" aria-label="關銀屏 3D 立繪"></canvas>
   <div class="load3d" id="load">正在載入模型…</div>
@@ -46,7 +46,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {createJiggle} from './lib/jiggle.js';
 {
-const card=document.getElementById('card'),cv=document.getElementById('cv'),load=document.getElementById('load'),hint=document.getElementById('hint'),go=document.getElementById('go');
+const card=document.getElementById('card'),cv=document.getElementById('cv'),load=document.getElementById('load'),hint=document.getElementById('hint');
 // 遊戲的卡面特效（UR 彩虹邊、閃光、金粉、右上角特效開關）
 const FX=SG.CardFX&&SG.CardFX.mount(card,{rar:'UR',kind:'gold',toggle:true,holo:true,fx:true,d3:true});
 const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
@@ -90,12 +90,15 @@ const startSensor=()=>{addEventListener('deviceorientation',onOri);
   else return;
   const m=Math.hypot(ax,ay,az);if(m<0.6)return;
   const f=Math.min(m,30)/m*0.0042;J.push(new THREE.Vector3(-ax*f,-ay*f,-az*f*0.4))});
- setTimeout(()=>{if(!gotSensor)hint.textContent='這裡讀不到手機的傾斜感測，先用手指拖曳卡面換角度。'},2500)};
-const DOE=window.DeviceOrientationEvent;
-if(DOE&&typeof DOE.requestPermission==='function'){go.hidden=false;
- go.onclick=async()=>{try{const ok=await DOE.requestPermission();if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission().catch(()=>{});
-  if(ok==='granted'){go.hidden=true;startSensor()}else hint.textContent='沒有開啟體感，先用手指拖曳卡面換角度。'}catch(e){hint.textContent='沒有開啟體感，先用手指拖曳卡面換角度。'}}}
-else if(DOE)startSensor();
+ setTimeout(()=>{if(!gotSensor)hint.textContent='點一下畫面就會開啟體感。讀不到感測的話，也可以拖曳卡面換角度。'},2500);
+ addEventListener('deviceorientation',()=>{hint.textContent='傾斜手機換角度，也可以拖曳卡面。點胸部或甩手機會晃。'},{once:true})};
+// ✅ Jay 2026-12-10：體感預設開啟。一進來就開始聽感測；需要授權的瀏覽器（iPhone 等）在第一次碰畫面時自動要授權，不用另外按鈕
+const DOE=window.DeviceOrientationEvent;let asked=false;
+startSensor();
+const ask=()=>{if(asked)return;asked=true;
+ if(DOE&&typeof DOE.requestPermission==='function')DOE.requestPermission().catch(()=>{});
+ if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')DeviceMotionEvent.requestPermission().catch(()=>{})};
+addEventListener('pointerdown',ask,{capture:true,once:true});addEventListener('touchend',ask,{capture:true,once:true});
 
 // ---- 簡潔版／一般版 ----
 const slab=document.getElementById('slab');
