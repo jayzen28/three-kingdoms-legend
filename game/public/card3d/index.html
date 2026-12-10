@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>關銀屏 UR・裸視 3D 卡</title>
+<meta name="claude:search" content="三國LEGEND 關銀屏 UR 裸視 3D 卡面試作：3D 模型放在 UR 金框卡面裡，手機往前後左右傾斜就會換成俯視、仰視、側面的角度，點胸部會晃動。">
+<style>
+/* VOICE: 遊戲內的 UR 卡展示，安靜、華麗
+   IDEA: 一張拿在手上的實體 UR 卡，裡面的人是立體的
+   PICTURE: 卡面佔滿手機畫面，3D 角色在金框裡，背景與粒子做出前後景深
+   COLOUR/TYPE: 遊戲黑漆描金（#0d0a08、#c9a45c、#ecd391）＋ UR 稀有度字樣（SGRar 斜體、紅金漸層）；名字用 SGLBrush
+   LAYOUT: 單張卡置中，下方一行操作提示 */
+@font-face{font-family:"SGLBrush";src:url(font/brush.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"SGRar";src:url(font/rar.woff2) format("woff2");font-weight:900;font-style:italic;font-display:swap}
+:root{color-scheme:dark;--bg:#0d0a08;--gold:#c9a45c;--gold-hi:#ecd391;--ink:#f0e8d8;--mute:#bdb096}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 35%,#2a1d14 0%,#0d0a08 70%);color:var(--ink);font:15px/1.55 "Noto Serif TC","Songti TC","PMingLiU",serif;overflow:hidden;overscroll-behavior:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));perspective:1100px}
+.card{--w:min(calc(100vw - 24px),calc((100dvh - 64px)*0.7143),560px);width:var(--w);aspect-ratio:5/7;position:relative;border-radius:calc(var(--w)*.04);overflow:hidden;
+ transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));touch-action:none;user-select:none;-webkit-user-select:none;
+ box-shadow:0 18px 50px rgba(0,0,0,.7),0 0 34px rgba(255,120,40,.22);background:#120c08;container-type:inline-size}
+.bg{position:absolute;inset:-9%;background:url(bg.webp) center/cover;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(1.02);filter:saturate(.9) brightness(.78)}
+.bg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 30%,rgba(10,6,4,.55) 100%)}
+.card canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#pb{opacity:.85}#pf{pointer-events:none}
+.frame{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.frame::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2.4cqw;
+ background:linear-gradient(135deg,#fff3cf 0%,#d4a853 18%,#7a4e18 30%,#f2d48a 46%,#a8731f 60%,#fff0c0 76%,#c08a32 90%,#fff3cf 100%);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.frame::after{content:"";position:absolute;inset:3.3cqw;border-radius:2cqw;border:.4cqw solid rgba(255,226,160,.75);box-shadow:inset 0 0 2.4cqw rgba(0,0,0,.6),0 0 1.2cqw rgba(255,150,60,.35)}
+/* 框上的流光（只在金框上，不蓋到角色） */
+.holo{position:absolute;inset:0;border-radius:inherit;padding:2.4cqw;pointer-events:none;mix-blend-mode:color-dodge;opacity:.55;
+ background:conic-gradient(from var(--ha,0deg) at var(--hx,50%) var(--hy,50%),#ff6a3d,#ffd36a,#7dffcf,#6ab8ff,#d58bff,#ff6a3d);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.corner{position:absolute;width:9cqw;height:9cqw;pointer-events:none;border:.7cqw solid #f2d48a;filter:drop-shadow(0 0 .8cqw rgba(255,150,60,.6))}
+.corner.tl{top:4.6cqw;left:4.6cqw;border-right:0;border-bottom:0}.corner.tr{top:4.6cqw;right:4.6cqw;border-left:0;border-bottom:0}
+.corner.bl{bottom:4.6cqw;left:4.6cqw;border-right:0;border-top:0}.corner.br{bottom:4.6cqw;right:4.6cqw;border-left:0;border-top:0}
+.top{position:absolute;top:5.6cqw;left:6.4cqw;display:flex;flex-direction:column;gap:.6cqw;pointer-events:none}
+.stars{font-size:4.2cqw;letter-spacing:.2cqw;color:#ffd36a;text-shadow:0 0 1cqw rgba(255,120,40,.9),0 .3cqw 0 #3a1a06}
+/* 稀有度字樣：沿用遊戲 .rx（✅ Jay 2026-11-15） */
+.rx{display:inline-block;line-height:1;font-size:11.5cqw}
+.rx u{position:relative;display:inline-block;text-decoration:none;font-family:"SGRar","Noto Serif TC",serif;font-style:italic;font-weight:900;letter-spacing:.01em;padding:.2em .24em .22em .2em;margin:-.2em 0 0 -.2em}
+.rx u::before{content:attr(data-t);position:absolute;left:.2em;top:.2em;white-space:nowrap;color:#ffe6c8;
+ text-shadow:.055em 0 0 #ffe6c8,-.055em 0 0 #ffe6c8,0 .055em 0 #ffe6c8,0 -.055em 0 #ffe6c8,.04em .04em 0 #ffe6c8,-.04em .04em 0 #ffe6c8,.04em -.04em 0 #ffe6c8,-.04em -.04em 0 #ffe6c8,
+ .085em 0 0 #ffe6c8,-.085em 0 0 #ffe6c8,0 .085em 0 #ffe6c8,0 -.085em 0 #ffe6c8,.15em 0 0 #140a05,-.15em 0 0 #140a05,0 .15em 0 #140a05,0 -.15em 0 #140a05,.106em .106em 0 #140a05,-.106em .106em 0 #140a05,.106em -.106em 0 #140a05,-.106em -.106em 0 #140a05,
+ .19em 0 0 #140a05,-.19em 0 0 #140a05,0 .19em 0 #140a05,0 -.19em 0 #140a05,.134em .134em 0 #140a05,-.134em .134em 0 #140a05,.134em -.134em 0 #140a05,-.134em -.134em 0 #140a05,0 0 .32em rgba(255,80,30,1),0 0 .6em rgba(255,80,30,1);animation:rxglow 2.2s ease-in-out infinite}
+.rx b{position:relative;z-index:1;display:inline-block;font:inherit;color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-size:260% 100%,100% 100%;background-position:150% 0,0 0;animation:rxshine 3s ease-in-out infinite;
+ background-image:linear-gradient(100deg,transparent 40%,rgba(255,255,255,.95) 50%,transparent 60%),linear-gradient(#fff 0%,#ffc8a0 18%,#ff5a2a 44%,#a80e08 52%,#ff7a1a 66%,#ffe07a 84%,#fff 100%)}
+@keyframes rxshine{0%,55%{background-position:150% 0,0 0}100%{background-position:-60% 0,0 0}}
+@keyframes rxglow{50%{filter:brightness(1.25) drop-shadow(0 0 .18em rgba(255,80,30,1))}}
+.plate{position:absolute;left:0;right:0;bottom:0;height:24%;pointer-events:none;background:linear-gradient(transparent,rgba(12,7,4,.82) 45%,rgba(12,7,4,.96));display:flex;align-items:flex-end;justify-content:space-between;padding:0 7cqw 6.6cqw}
+.nm{font-family:"SGLBrush","Kaiti TC","BiauKai",serif;font-size:14cqw;line-height:1;color:#fff4dc;text-shadow:0 0 1.6cqw rgba(255,140,50,.7),0 .5cqw 0 #2a1306}
+.seal{width:12cqw;height:12cqw;display:grid;place-items:center;font-family:"SGLBrush","Kaiti TC",serif;font-size:8.4cqw;color:#fff3e0;background:#2f7a4a;border-radius:1.4cqw;box-shadow:inset 0 0 0 .5cqw rgba(255,240,200,.55),0 .6cqw 1.4cqw rgba(0,0,0,.5);transform:rotate(-4deg)}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;text-align:center;padding:0 20px}
+.hint{min-height:2.6em;max-width:min(560px,calc(100vw - 24px));text-align:center;font-size:13px;color:var(--mute);text-wrap:balance}
+#go{position:absolute;left:50%;bottom:26%;transform:translateX(-50%);min-height:48px;padding:0 22px;border:1px solid var(--gold-hi);border-radius:24px;background:rgba(28,18,10,.88);color:var(--gold-hi);font:16px "Noto Serif TC",serif;cursor:pointer;z-index:5}
+#go[hidden]{display:none}#go:focus-visible{outline:2px solid var(--gold-hi);outline-offset:3px}
+</style>
+<div class="wrap">
+ <div class="card" id="card" aria-label="關銀屏 UR 3D 卡">
+  <div class="bg" id="bg"></div>
+  <canvas id="pb"></canvas>
+  <canvas id="cv"></canvas>
+  <canvas id="pf"></canvas>
+  <div class="frame"></div><div class="holo" id="holo"></div>
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <div class="top"><span class="rx"><u data-t="UR"><b>UR</b></u></span><span class="stars">★★★★★★</span></div>
+  <div class="plate"><span class="nm">關銀屏</span><span class="seal">蜀</span></div>
+  <div class="load" id="load">正在載入模型…</div>
+  <button id="go" hidden>點一下開啟體感</button>
+ </div>
+ <p class="hint" id="hint">把手機往前後左右傾斜看看。也可以用手指拖曳卡面換角度，點胸部會晃。</p>
+</div>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {createJiggle} from './lib/jiggle.js';
+{
+const card=document.getElementById('card'),cv=document.getElementById('cv'),load=document.getElementById('load'),hint=document.getElementById('hint'),go=document.getElementById('go');
+const bg=document.getElementById('bg'),holo=document.getElementById('holo');
+const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+r.setPixelRatio(Math.min(devicePixelRatio,2));r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.NeutralToneMapping;r.setClearColor(0,0);
+const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,5/7,0.01,100);
+// 視角：以上半身為中心繞一圈（球面座標）。tilt.x＝左右（方位角），tilt.y＝上下（仰角），單位：度
+const T=new THREE.Vector3(0,0.55,0.02),DIST=2.05,MAXAZ=38,MAXEL=30;
+const ctl={enabled:true,target:T};
+const tilt={x:0,y:0},want={x:0,y:0};
+const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils.degToRad(tilt.y);
+ cam.position.set(T.x+DIST*Math.cos(el)*Math.sin(az),T.y+DIST*Math.sin(el),T.z+DIST*Math.cos(el)*Math.cos(az));cam.lookAt(T);cam.updateMatrixWorld()};
+placeCam();
+const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();fx.size()};
+// 粒子：後層（在角色後面）與前層，金色火星往上飄，跟著視角有不同的視差
+const fx={pb:document.getElementById('pb'),pf:document.getElementById('pf'),P:[],
+ size(){const d=Math.min(devicePixelRatio,2);for(const c of [this.pb,this.pf]){c.width=card.clientWidth*d;c.height=card.clientHeight*d}},
+ // 前層粒子只放在左右兩側，不蓋到角色身上（中間的光點看起來像髒點）
+ edgeX(){const a=Math.random()*.2;return Math.random()<.5?.02+a*.8:.98-a*.8},
+ init(){for(let i=0;i<46;i++){const z=Math.random()<.7?0:1;this.P.push({x:z?this.edgeX():Math.random(),y:Math.random(),z,s:.4+Math.random()*1.2,v:.02+Math.random()*.05,ph:Math.random()*6.28})}},
+ draw(dt,t){const d=Math.min(devicePixelRatio,2);for(const [c,layer] of [[this.pb,0],[this.pf,1]]){const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.globalCompositeOperation='lighter';
+  const par=layer?1.6:-.7;
+  for(const p of this.P){if(p.z!==layer)continue;p.y-=p.v*dt;if(p.y<-.05){p.y=1.05;p.x=p.z?this.edgeX():Math.random()}
+   const x=(p.x+Math.sin(t*.7+p.ph)*.012+tilt.x/MAXAZ*.05*par)*c.width,y=(p.y-tilt.y/MAXEL*.04*par)*c.height,rad=p.s*(layer?2.2:1.4)*d*(1+.3*Math.sin(t*3+p.ph));
+   const a=.35+.35*Math.sin(t*2+p.ph);const gr=g.createRadialGradient(x,y,0,x,y,rad*4);gr.addColorStop(0,`rgba(255,220,140,${a})`);gr.addColorStop(.35,`rgba(255,140,50,${a*.5})`);gr.addColorStop(1,'rgba(255,80,20,0)');
+   g.fillStyle=gr;g.beginPath();g.arc(x,y,rad*4,0,6.283);g.fill()}}}};
+fx.init();new ResizeObserver(size).observe(card);size();
+let J=null;
+const toBlob=u=>{const c=u.indexOf(','),mt=u.slice(5,c).split(';')[0],b64=u.slice(c+1);let a;
+ if(Uint8Array.fromBase64)a=Uint8Array.fromBase64(b64);else{const s=atob(b64);a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)}
+ return URL.createObjectURL(new Blob([a],{type:mt}))};
+const loadModel=async url=>{const res=await fetch(url);if(!res.ok)throw new Error('HTTP '+res.status);
+ const total=+res.headers.get('content-length')||0,rd=res.body.getReader(),parts=[];let got=0;
+ for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+  load.textContent='正在載入模型… '+(total?Math.round(got/total*100)+'%':(got/1048576).toFixed(1)+' MB')}
+ load.textContent='正在解析模型…';
+ const j=JSON.parse(await new Blob(parts).text());
+ for(const k of ['buffers','images'])(j[k]||[]).forEach(x=>{if(x.uri&&x.uri.startsWith('data:'))x.uri=toBlob(x.uri)});
+ return new Promise((ok,no)=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(JSON.stringify(j),'',ok,no))};
+loadModel('model.json').then(g=>{const m=g.scene;
+ // ✅ Jay 2026-12-10：無打光（原色）最像 Tripo 上看到的樣子
+ m.traverse(o=>{if(o.isMesh){const p=o.material;o.material=new THREE.MeshBasicMaterial({map:p.map,side:p.side})}});
+ J=createJiggle(m,{camera:cam,dom:cv,controls:ctl});m.traverse(o=>{if(o.isMesh)J.patch(o.material)});
+ s.add(m);load.remove();
+}).catch(e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
+
+// ---- 體感：手機傾斜 → 視角 ----
+// 手機上方往前傾（beta 變小）→ 從上往下看；下方往前傾 → 從下往上看；左右傾 → 從左右看
+let base=null,gotSensor=false,lastBeta=null,lastGamma=null;
+const onOri=e=>{if(e.beta==null)return;gotSensor=true;
+ let b=e.beta,gm=e.gamma||0;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+ if(so===90){[b,gm]=[-gm,b]}else if(so===-90||so===270){[b,gm]=[gm,-b]}
+ if(!base)base={b,g:gm};
+ // 慢慢把「正前方」跟上目前拿手機的姿勢，換個姿勢拿也不會一直歪
+ base.b+=(b-base.b)*0.004;base.g+=(gm-base.g)*0.004;
+ want.y=THREE.MathUtils.clamp((base.b-b)*1.25,-MAXEL,MAXEL);
+ want.x=THREE.MathUtils.clamp((gm-base.g)*1.25,-MAXAZ,MAXAZ)};
+const startSensor=()=>{addEventListener('deviceorientation',onOri);
+ addEventListener('devicemotion',e=>{const a=e.acceleration;if(!a||!J||a.x==null)return;const m=Math.hypot(a.x,a.y,a.z);
+  if(m>7&&performance.now()-lastKick>350){lastKick=performance.now();J.kick(new THREE.Vector3(-a.x,a.y,0).normalize().multiplyScalar(Math.min(m/14,1)*0.55))}});
+ setTimeout(()=>{if(!gotSensor)hint.textContent='這裡讀不到手機的傾斜感測，先用手指拖曳卡面換角度。'},2500)};
+let lastKick=0;
+const DOE=window.DeviceOrientationEvent;
+if(DOE&&typeof DOE.requestPermission==='function'){go.hidden=false;
+ go.onclick=async()=>{go.hidden=true;try{const ok=await DOE.requestPermission();if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission().catch(()=>{});
+  if(ok==='granted')startSensor();else hint.textContent='沒有開啟體感，先用手指拖曳卡面換角度。'}catch(e){hint.textContent='沒有開啟體感，先用手指拖曳卡面換角度。'}}}
+else if(DOE)startSensor();
+
+// ---- 手指拖曳／滑鼠 → 視角（沒有感測時的替代，有感測時也可以用） ----
+let drag=null;
+card.addEventListener('pointerdown',e=>{if(e.target===go)return;drag={x:e.clientX,y:e.clientY,tx:want.x,ty:want.y,id:e.pointerId};card.setPointerCapture(e.pointerId)});
+card.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const w=card.clientWidth;
+ want.x=THREE.MathUtils.clamp(drag.tx+(e.clientX-drag.x)/w*90,-MAXAZ,MAXAZ);want.y=THREE.MathUtils.clamp(drag.ty-(e.clientY-drag.y)/w*90,-MAXEL,MAXEL)});
+const up=e=>{if(drag&&e.pointerId===drag.id){drag=null;if(!gotSensor){want.x=0;want.y=0}}};
+card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
+
+const clock=new THREE.Clock();let t=0;
+const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);t+=dt;
+ const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;placeCam();
+ // 卡片本身也跟著微微轉，背景反方向移動，做出景深
+ card.style.setProperty('--ry',(tilt.x*0.18).toFixed(2)+'deg');card.style.setProperty('--rx',(tilt.y*0.18).toFixed(2)+'deg');
+ bg.style.setProperty('--bx',(-tilt.x/MAXAZ*5).toFixed(2)+'%');bg.style.setProperty('--by',(tilt.y/MAXEL*4).toFixed(2)+'%');
+ holo.style.setProperty('--hx',(50+tilt.x/MAXAZ*45).toFixed(1)+'%');holo.style.setProperty('--hy',(50-tilt.y/MAXEL*45).toFixed(1)+'%');holo.style.setProperty('--ha',(t*40%360).toFixed(1)+'deg');
+ if(J)J.update(dt);r.render(s,cam);fx.draw(dt,t);requestAnimationFrame(loop)};
+loop();
+}
+</script>
+</body></html>
