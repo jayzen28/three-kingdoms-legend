@@ -23,17 +23,17 @@ mat3 fxRot(vec3 a){float cx=cos(a.x),sx=sin(a.x),cy=cos(a.y),sy=sin(a.y),cz=cos(
  const VBODY=`
 {vec3 p=(uQ*vec4(transformed,1.)).xyz;vMP=p;
  // 呼吸：上半身微微起伏
- p.y+=uBr*.0035*smoothstep(.28,.7,p.y);
+ p.y+=uBr*.006*smoothstep(.28,.7,p.y);
  // 頭：繞脖子轉（錘子那側不跟著動）
  float hw=smoothstep(${R.headY[0]},${R.headY[1]},p.y)*smoothstep(${(R.hammerX-0.035).toFixed(3)},${(R.hammerX+0.03).toFixed(3)},p.x);
  vec3 pv=${n3(R.neck)};p=pv+fxRot(uHR*hw)*(p-pv);
  // 右邊那圈頭髮＋垂下來的袖子：離頭越遠飄越多
  float hl=pow(smoothstep(.14,.34,p.x),1.5)*smoothstep(.56,.68,p.y);
  float sl=smoothstep(.2,.34,p.x)*smoothstep(.33,.42,p.y)*(1.-smoothstep(.5,.6,p.y));
- p+=uHang*(hl+sl*.6);
+ p+=uHang*(hl+sl*.6)+vec3(sin(uT*2.3+p.y*14.),sin(uT*1.7+p.x*9.)*.4,cos(uT*1.9+p.y*11.))*.012*(hl+sl*.7);   // 加一點波浪，才像在飄而不是整塊平移
  // 裙擺：越下面飄越多（握錘的手和錘柄不動）
- float cw=smoothstep(.42,.02,p.y)*smoothstep(${(R.hammerX+0.01).toFixed(3)},${(R.hammerX+0.09).toFixed(3)},p.x);
- p+=uCape*cw*cw*(.6+.4*smoothstep(-.1,.3,p.x));
+ float cw=smoothstep(.5,.04,p.y)*smoothstep(${(R.hammerX+0.01).toFixed(3)},${(R.hammerX+0.09).toFixed(3)},p.x);
+ float cw2=cw*cw*(.6+.4*smoothstep(-.1,.3,p.x));p+=uCape*cw2+vec3(sin(uT*2.+p.y*13.+p.x*7.),0.,cos(uT*1.6+p.y*10.))*.011*cw2;
  // 點身體的小彈跳（腳底不動）
  p.y*=1.-uSq;p.xz*=1.+uSq*.5;
  transformed=(uQi*vec4(p,1.)).xyz;}
@@ -78,7 +78,7 @@ void main(){float sp=.35+sd.y*.4+uFlash*.8;float ph=fract(uT*sp*.5+sd.x);
  vC=mix(vec3(1.,.55,.2),vec3(1.,.92,.6),sd.w);}`,FS));
  sparks.frustumCulled=false;sparks.renderOrder=2;
  // 光塵：分佈在人物前後，前面那些只放兩側，不擋身體
- const ND=90,dp=[],ds=[];
+ const ND=150,dp=[],ds=[];
  while(dp.length<ND*3){const x=(Math.random()*2-1)*0.95,y=Math.random()*1.2-0.1,z=Math.random()*1.9-1.2;
   if(z>-0.3&&Math.abs(x)<0.42)continue;dp.push(x,y,z);ds.push(Math.random(),Math.random(),Math.random(),Math.random())}
  const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(dp),3));dg.setAttribute('sd',new THREE.BufferAttribute(new Float32Array(ds),4));
@@ -86,7 +86,7 @@ void main(){float sp=.35+sd.y*.4+uFlash*.8;float ph=fract(uT*sp*.5+sd.x);
 void main(){vec3 p=position;p.y+=mod(uT*(.015+sd.x*.02)+sd.y,1.)*.3-.15;p.x+=sin(uT*.4+sd.z*6.)*.03;
  vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
  float near=clamp((position.z+1.2)/1.9,0.,1.);gl_PointSize=uPR*(3.+sd.w*5.+near*9.)*(2./-mv.z);
- vA=uFx*(.25+.4*sd.z)*(.5+.5*sin(uT*(1.+sd.w)+sd.x*30.))*(1.-near*.45);vC=mix(vec3(1.,.82,.5),vec3(.75,1.,.85),sd.y*.6);}`,FS));
+ vA=uFx*(.45+.5*sd.z)*(.5+.5*sin(uT*(1.+sd.w)+sd.x*30.))*(1.-near*.45);vC=mix(vec3(1.,.82,.5),vec3(.75,1.,.85),sd.y*.6);}`,FS));
  dust.frustumCulled=false;dust.renderOrder=1;
  root.add(sparks,dust);
 
@@ -106,12 +106,13 @@ void main(){vec3 p=position;p.y+=mod(uT*(.015+sd.x*.02)+sd.y,1.)*.3-.15;p.x+=sin
   T.set(Math.sin(t*.6)*.012-el*.18,Math.sin(t*.43)*.03+Math.sin(t*1.1)*.008+az*.22,Math.sin(t*.31+1)*.022);
   spring(st.head,st.hv,T,55,7,dt);
   // 頭髮、袖子：微風＋慣性
-  st.gv.x-=daz*.05*dt*8;st.gv.y-=del*.03*dt*8;
-  T.set(Math.sin(t*.9)*.008+Math.sin(t*2.3+1)*.004,Math.sin(t*1.3)*.003,Math.sin(t*.7+2)*.006);
-  spring(st.hang,st.gv,T,30,3.2,dt);if(st.hang.length()>.06)st.hang.setLength(.06);
-  st.cv.x-=daz*.03*dt*8;st.cv.z+=del*.02*dt*8;
-  T.set(Math.sin(t*.55+.5)*.005+Math.sin(t*1.7)*.002,0,Math.sin(t*.8)*.004);
-  spring(st.cape,st.cv,T,18,2.6,dt);if(st.cape.length()>.045)st.cape.setLength(.045);
+  st.gv.x-=daz*.13*dt*8;st.gv.y-=del*.07*dt*8;
+  const gust=Math.pow(Math.max(0,Math.sin(t*.8)),3);   // 每 8 秒左右一陣風
+  T.set(Math.sin(t*.9)*.014+Math.sin(t*2.3+1)*.007+gust*.03,Math.sin(t*1.3)*.006,Math.sin(t*.7+2)*.012+gust*.012);
+  spring(st.hang,st.gv,T,30,3.2,dt);if(st.hang.length()>.1)st.hang.setLength(.1);
+  st.cv.x-=daz*.08*dt*8;st.cv.z+=del*.05*dt*8;
+  T.set(Math.sin(t*.55+.5)*.011+Math.sin(t*1.7)*.005+gust*.022,0,Math.sin(t*.8)*.009+gust*.01);
+  spring(st.cape,st.cv,T,18,2.6,dt);if(st.cape.length()>.075)st.cape.setLength(.075);
   st.sv+=(-st.sq*220-st.sv*9)*dt;st.sq+=st.sv*dt;
   st.flash=Math.max(0,st.flash-dt*1.4);
   U.uHR.value.copy(st.head);U.uHang.value.copy(st.hang);U.uCape.value.copy(st.cape);U.uSq.value=st.sq;U.uFlash.value=st.flash};

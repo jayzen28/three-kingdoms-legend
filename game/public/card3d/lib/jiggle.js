@@ -58,7 +58,7 @@ export function createJiggle(root,{camera,dom,controls}){
    const k=THREE.MathUtils.clamp(da/dt,-6,6)*0.05*S.amp,ke=THREE.MathUtils.clamp((el-lastEl)/dt,-6,6)*0.05*S.amp;
    for(const v of vel){v.x+=k*dt*8;v.y+=ke*dt*8}}lastAz=az;lastEl=el;
   const m=P.max*S.amp*1.15;
-  for(let i=0;i<2;i++){const breathe=Math.sin(S.t*1.9+i*0.35)*0.005*S.amp;
+  for(let i=0;i<2;i++){const breathe=Math.sin(S.t*1.9+i*0.35)*(S.breathe||0.005)*S.amp;
    const a=tgt[i].clone().setY(tgt[i].y+breathe).sub(pos[i]).multiplyScalar(P.k).addScaledVector(vel[i],-P.damp);
    vel[i].addScaledVector(a,dt);pos[i].addScaledVector(vel[i],dt);if(pos[i].length()>m)pos[i].setLength(m)}
   U.uO0.value.copy(pos[0]);U.uO1.value.copy(pos[1])};
