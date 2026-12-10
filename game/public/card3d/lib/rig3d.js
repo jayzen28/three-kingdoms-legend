@@ -6,7 +6,7 @@
 // 骨架是 Tripo 綁的 Mixamo 人形骨架（mixamorig:*）。模型正面朝 +z、y 向上、高度 0..1。
 import * as THREE from 'three';
 export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
- const O=Object.assign({armDown:0.36,elbow:0.2,rim:[1,.62,.3],dust:[[1,.5,.18],[1,.86,.5]]},opts);
+ const O=Object.assign({eye:['0.0205','0.8625','0.0165','0.0120'],skin:'.933,.875,.816',rim:[1,.62,.3],dust:[[1,.5,.18],[1,.86,.5]]},opts);
  const B={};root.traverse(o=>{if(o.isBone)B[o.name.replace(/^mixamorig:?/,'')]=o});
  root.updateMatrixWorld(true);
  const rest={},prest={},pinv={},rpos={};
@@ -23,7 +23,7 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
   a[0]=a[1]=a[2]=0}};
 
  // ---- 著色器：輪廓光＋掃光（接在晃胸的 patch 後面）----
- const U={uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
+ const U={uEye:{value:new THREE.Vector4()},uHandV:{value:new THREE.Vector3()},uFlame:{value:0},uT:{value:0},uFx:{value:1},uFlash:{value:0},uHM:{value:null},uHang:{value:new THREE.Vector3()},uCape:{value:new THREE.Vector3()},uDbg:{value:0},uDbgV:{value:0},uRim:{value:new THREE.Vector3().fromArray(O.rim)}};
  const patch=m=>{const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{prev&&prev(sh,r);Object.assign(sh.uniforms,U);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D uHM;uniform float uT,uDbgV;uniform vec3 uHang,uCape;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -37,7 +37,7 @@ export function createRig(root,{camera,dom,jiggle,isOn,opts={}}){
    +uCape*sk+vec3(sin(uT*2.+p.y*13.+p.x*7.),0.,cos(uT*1.6+p.y*10.))*.006*sk;
  transformed=(uQi*vec4(p,1.)).xyz;}`)
    .replace('#include <project_vertex>','#include <project_vertex>\nvVP=-mvPosition.xyz;vVN=normalize(transformedNormal);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg;uniform vec3 uRim;varying vec3 vMP,vVN,vVP;varying float vHW;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uT,uFx,uFlash,uDbg,uFlame;uniform vec3 uRim,uHandV;uniform vec4 uEye;varying vec3 vMP,vVN,vVP;varying float vHW;')
    .replace('#include <dithering_fragment>',`
 if(uFx>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 v=normalize(vVP);
  float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
@@ -46,7 +46,22 @@ if(uFx>0.){vec3 n=normalize(vVN);if(!gl_FrontFacing)n=-n;vec3 v=normalize(vVP);
  float ph=fract(uT/6.),c=mix(-.25,1.55,ph/.45),s=vMP.y+vMP.x*.5;   // UR 掃光：每 6 秒一道
  float band=ph<.45?exp(-pow((s-c)/.03,2.)):0.;add+=vec3(1.,.94,.8)*band*(.2+.55*rim);
  add+=uRim*uFlash*(.12+.5*rim);
+ float hd=length(-vVP-uHandV);add+=vec3(1.,.55,.2)*uFlame*(exp(-hd*hd/.012)*.55+exp(-hd*hd/.09)*.12*(.6+.4*sin(uT*17.)));   // 掌心火光照在身上
  gl_FragColor.rgb+=add*uFx;}
+// 眼睛：臉沒有表情骨架，眼皮直接畫上去（依模型座標找到兩隻眼睛）。uEye＝(左眼閉合, 右眼閉合, 眼神銳利度, 閉眼弧度)
+if(vMP.z>.05&&vMP.y>.848&&vMP.y<.878&&vMP.z<.086-12.*vMP.x*vMP.x){   // 比臉表面突出的是瀏海，不畫
+ for(int i=0;i<2;i++){float sx=i==0?-1.:1.;float c=i==0?uEye.x:uEye.y;if(c<.02)continue;
+  vec2 e=(vMP.xy-vec2(sx*${O.eye[0]},${O.eye[1]}))/vec2(${O.eye[2]},${O.eye[3]});float r=length(e);if(r>1.)continue;
+  float u=-sx*e.x;                                   // 往鼻子方向為正
+  // 睫毛線：睜眼時在上緣，閉到底時落在偏下的位置（uEye.w＜0＝一般閉眼的下彎線，＞0＝笑瞇眼的上彎線）
+  float x2=1.-e.x*e.x,open=.56+.13*x2-uEye.z*.23*u,shut=-.38+uEye.w*x2;
+  float line=mix(open,shut,c);
+  float in_=1.-smoothstep(.9,1.,r);
+  float lid=max(smoothstep(-.05,.05,e.y-line),smoothstep(.7,.95,c))*in_;   // 線以上是眼皮；快閉上時線以下也蓋掉
+  vec3 skin=vec3(${O.skin})*(1.-.06*smoothstep(.45,0.,abs(e.y-line)));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,skin,lid);
+  float lash=(1.-smoothstep(.07,.17,abs(e.y-line)))*in_*smoothstep(.02,.1,c)*(1.-smoothstep(.75,1.,abs(e.x)));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.2,.12,.07),lash);}}
 if(uDbg>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.,1.,.3),clamp(vHW,0.,1.)*.8);
 #include <dithering_fragment>`)};
   const pk=m.customProgramCacheKey;m.customProgramCacheKey=()=>(pk?pk.call(m):'')+'+rig';m.needsUpdate=true};
@@ -68,74 +83,150 @@ void main(){vec3 p=position;float ph=fract(uT*(.035+sd.x*.05)+sd.y);p.y=mix(-.12
   transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneFactor}));
  dust.frustumCulled=false;dust.renderOrder=1;root.add(dust);
 
+ // ---- 掌心火焰（跟著手走）----
+ const NF=70,fs_=new Float32Array(NF*4);for(let i=0;i<NF*4;i++)fs_[i]=Math.random();
+ const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(NF*3),3));fg.setAttribute('sd',new THREE.BufferAttribute(fs_,4));
+ const UF={uHand:{value:new THREE.Vector3()}};
+ const flame=new THREE.Points(fg,new THREE.ShaderMaterial({uniforms:{uT:U.uT,uFlame:U.uFlame,uPR:{value:pr},uHand:UF.uHand},
+  vertexShader:`uniform float uT,uFlame,uPR;uniform vec3 uHand;attribute vec4 sd;varying float vA;varying vec3 vC;
+void main(){float ph=fract(uT*(.9+sd.y*.9)+sd.x);float w=1.-ph;
+ vec3 p=uHand+vec3((sd.z-.5)*.045*w+sin(uT*5.+sd.w*20.)*.006*ph,.012+ph*(.07+sd.w*.06),(sd.w-.5)*.045*w);
+ vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+ gl_PointSize=uPR*(10.+sd.z*16.)*(.35+w*.65)*(2./-mv.z);vA=uFlame*sin(min(ph*6.,1.)*1.5708)*w*.55;
+ vC=mix(vec3(1.,.28,.05),vec3(1.,.85,.4),w*w);}`,
+  fragmentShader:`varying float vA;varying vec3 vC;void main(){vec2 d=gl_PointCoord-.5;float r=length(d);if(r>.5)discard;vec3 c=vC*max(vA,0.)*pow(1.-r*2.,1.5);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`,
+  transparent:true,depthWrite:false,depthTest:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneFactor}));
+ flame.frustumCulled=false;flame.renderOrder=3;root.add(flame);
+
+ // ---- 手臂：指定「手要放哪裡」，用兩段骨頭的 IK 算出上臂、前臂方向 ----
+ // 座標是模型座標、寫的是畫面右邊（+x）那隻手，另一隻自動鏡射。pole＝手肘朝哪邊。dir＝手指朝哪邊。loose＝放鬆程度（會跟著慣性晃）
+ const POSE={
+  relaxed:{hand:[.165,.5,.06],pole:[.6,0,-.8],dir:[.15,-1,.15],loose:1},
+  hip:{hand:[.112,.6,.035],pole:[1,.1,-.55],dir:[-.45,-.85,.3],loose:0},
+  flame:{hand:[.125,.69,.2],pole:[.5,-1,-.3],dir:[.25,.35,1],loose:.1},
+  chin:{hand:[.045,.752,.125],pole:[.7,-1,.3],dir:[-.25,1,-.1],loose:0},
+  point:{hand:[.08,.76,.3],pole:[.6,-1,0],dir:[0,.12,1],loose:0},
+  flip0:{hand:[.07,.87,.02],pole:[1,.1,0],dir:[-.3,1,-.2],loose:0},
+  flip1:{hand:[.25,.8,.02],pole:[.3,-1,-.2],dir:[1,.35,0],loose:.3},
+  wave:{hand:[.2,.9,.05],pole:[1,-.5,0],dir:[.1,1,0],loose:0},
+ };
+ // 身體姿勢：hip＝骨盆側傾（正＝畫面右邊翹高）、tw＝轉身、lean＝前傾、hy/hz/hx＝頭轉／歪／抬下巴、knee＝哪隻腳放鬆彎膝（+1＝畫面右）
+ const BODY={
+  stand:{hip:-.075,tw:.1,lean:-.03,hy:-.08,hz:.05,hx:-.07,knee:1},
+  flame:{hip:-.05,tw:-.16,lean:.0,hy:.22,hz:-.06,hx:.06,knee:1},
+  chin:{hip:-.08,tw:.06,lean:.02,hy:-.05,hz:-.13,hx:-.03,knee:1},
+  point:{hip:-.03,tw:-.22,lean:.1,hy:.12,hz:.0,hx:-.1,knee:1},
+  flip:{hip:-.06,tw:.05,lean:-.05,hy:-.2,hz:.14,hx:-.14,knee:1},
+  wave:{hip:-.04,tw:0,lean:0,hy:0,hz:.1,hx:-.03,knee:1},
+ };
+ const V=()=>new THREE.Vector3(),v=a=>new THREE.Vector3().fromArray(a);
+ const arms={};
+ for(const [S,sg] of [['Left',sL],['Right',-sL]]){const k=sg>0?'p':'n';
+  const sh=wp(S+'Arm'),el=wp(S+'ForeArm'),ha=wp(S+'Hand'),mid=B[S+'HandMiddle1']?wp(S+'HandMiddle1'):ha.clone().add(ha.clone().sub(el));
+  arms[k]={S,sg,sh,a:sh.distanceTo(el),b:el.distanceTo(ha),armRest:el.clone().sub(sh).normalize(),foreRest:ha.clone().sub(el).normalize(),handRest:mid.clone().sub(ha).normalize(),
+   pose:k==='n'?'hip':'relaxed',hand:V(),pole:V(),dir:V(),loose:1,init:false,wv:0};}
+ const mir=(a,sg)=>new THREE.Vector3(a[0]*sg,a[1],a[2]);
+ const qa=new THREE.Quaternion(),qf=new THREE.Quaternion(),qh=new THREE.Quaternion(),qt=new THREE.Quaternion(),tv=V(),tv2=V(),tv3=V();
+ const setLocal=(k,Q)=>{B[k].quaternion.copy(pinv[k]).multiply(Q).multiply(prest[k]).multiply(rest[k])};
+ const solveArm=(A_,dt,extra)=>{const P=POSE[A_.pose],r=A_.init?1-Math.exp(-dt*5.5):1;A_.init=true;
+  A_.hand.lerp(mir(P.hand,A_.sg),r);A_.pole.lerp(mir(P.pole,A_.sg),r);A_.dir.lerp(mir(P.dir,A_.sg),r);A_.loose+=(P.loose-A_.loose)*r;
+  const T=tv.copy(A_.hand).add(extra).sub(A_.sh);let d=T.length();d=Math.min(d,(A_.a+A_.b)*.995);const dir=T.normalize();
+  const cs=THREE.MathUtils.clamp((A_.a*A_.a+d*d-A_.b*A_.b)/(2*A_.a*d),-1,1),sn=Math.sqrt(1-cs*cs);
+  const perp=tv2.copy(A_.pole).addScaledVector(dir,-A_.pole.dot(dir)).normalize();
+  const armDir=tv3.copy(dir).multiplyScalar(cs).addScaledVector(perp,sn);                       // 上臂方向
+  const foreDir=dir.multiplyScalar(d).addScaledVector(armDir,-A_.a).normalize();                // 前臂方向
+  qa.setFromUnitVectors(A_.armRest,armDir);
+  qf.setFromUnitVectors(tv2.copy(A_.foreRest).applyQuaternion(qa),foreDir).multiply(qa);
+  qh.setFromUnitVectors(tv2.copy(A_.handRest).applyQuaternion(qf),tv.copy(A_.dir).normalize()).multiply(qf);
+  setLocal(A_.S+'Arm',qa);setLocal(A_.S+'ForeArm',qt.copy(qa).invert().multiply(qf));setLocal(A_.S+'Hand',qt.copy(qf).invert().multiply(qh))};
+
  // ---- 狀態 ----
- const V=()=>new THREE.Vector3();
- const st={t:0,on:true,hang:V(),gv:V(),cape:V(),cv:V(),head:V(),hv:V(),body:V(),bv:V(),arm:V(),av:V(),flinch:0,fv:0,flash:0,wave:{L:0,R:0},waveT:{L:-9,R:-9},bob:0,bobv:0};
- const spring=(x,v,tg,k,d,dt)=>{v.addScaledVector(tg.clone().sub(x).multiplyScalar(k).addScaledVector(v,-d),dt);x.addScaledVector(v,dt)};
- let lastAz=null,lastEl=0;const T=V(),cen=new THREE.Vector3(0,0.5,0),Z=V();
- const ss=x=>x*x*(3-2*x);
+ const st={t:0,on:true,hang:V(),gv:V(),cape:V(),cv:V(),head:V(),hv:V(),body:V(),bv:V(),arm:V(),av:V(),flinch:0,fv:0,flash:0,bob:0,bobv:0,
+  bodyPose:'stand',bp:Object.assign({},BODY.stand),act:null,actT:0,next:2.2,seq:0,auto:true,
+  blink:0,blinkAt:1.5,wink:0,winkEye:0,happy:0,cool:.36,flame:0};
+ const spring=(x,vv,tg,k,d,dt)=>{vv.addScaledVector(tg.clone().sub(x).multiplyScalar(k).addScaledVector(vv,-d),dt);x.addScaledVector(vv,dt)};
+ let lastAz=null,lastEl=0;const T=V(),cen=new THREE.Vector3(0,0.5,0),Z=V(),ex=V();
+ // ---- 招牌動作：會自己輪流做，也可以用點的觸發 ----
+ const ACTS={
+  flame:{dur:4.6,arm:'flame',body:'flame'},      // 掌心生火，低頭看火
+  flip:{dur:1.9,arm:'flip0',body:'flip'},        // 撥頭髮
+  chin:{dur:3.4,arm:'chin',body:'chin'},         // 手托下巴打量你
+  point:{dur:2.6,arm:'point',body:'point'},      // 指向前方（下令）
+  wave:{dur:2.0,arm:'wave',body:'wave'},
+ };
+ const ORDER=['flame','flip','chin','point'];
+ const play=(name,side)=>{const a=ACTS[name];if(!a)return;if(st.act)endAct();st.act={name,side:side||'p',fired:false};st.actT=0;arms[st.act.side].pose=a.arm;st.bodyPose=a.body};
+ const endAct=()=>{if(!st.act)return;const A_=arms[st.act.side];A_.pose=st.act.side==='n'?'hip':'relaxed';st.bodyPose='stand';st.act=null;st.next=st.t+3.2+Math.random()*2.5};
  const update=dt=>{dt=Math.min(dt,1/30);st.t+=dt;const t=st.t;U.uT.value=t;
   U.uFx.value+=((isOn()?1:0)-U.uFx.value)*Math.min(1,dt*6);dust.visible=U.uFx.value>0.01;
   st.flash=Math.max(0,st.flash-dt*1.6);U.uFlash.value=st.flash;
-  if(!st.on){flush();return}
+  if(!st.on){flush();flame.visible=false;return}
   const rel=camera.position.clone().sub(cen),az=Math.atan2(rel.x,rel.z),el=Math.asin(THREE.MathUtils.clamp(rel.y/rel.length(),-1,1));
   let daz=0,del=0;if(lastAz!==null){daz=THREE.MathUtils.clamp((az-lastAz)/dt,-4,4);del=THREE.MathUtils.clamp((el-lastEl)/dt,-4,4)}lastAz=az;lastEl=el;
-  // 彈簧：頭（看向鏡頭＋待機小動作）、上半身（慣性）、手（慣性，比身體慢半拍）
-  T.set(Math.sin(t*.6)*.02-el*.3,Math.sin(t*.43)*.05+Math.sin(t*1.1)*.012+az*.4,Math.sin(t*.31+1)*.035);spring(st.head,st.hv,T,50,8,dt);
+  // 動作排程
+  if(st.act){st.actT+=dt;const a=ACTS[st.act.name],A_=arms[st.act.side];
+   if(st.act.name==='flip'&&st.actT>.75&&!st.act.fired){st.act.fired=true;A_.pose='flip1';st.gv.addScaledVector(new THREE.Vector3(A_.sg*.5,.12,-.1),1);st.hv.z+=A_.sg*1.5}
+   if(st.actT>a.dur)endAct()}
+  else if(st.auto&&t>st.next){play(ORDER[st.seq++%ORDER.length])}
+  const wantFlame=st.act&&st.act.name==='flame'&&st.actT>.7&&st.actT<ACTS.flame.dur-.5?1:0;st.flame+=(wantFlame-st.flame)*Math.min(1,dt*(wantFlame?3:6));
+  // 眼睛：平常半瞇（自信）、定時眨眼、被點到會單眼眨一下或笑瞇眼
+  if(t>st.blinkAt){st.blink=1;st.blinkAt=t+1.8+Math.random()*3.5+(Math.random()<.2?-1.5:0)}
+  st.blink=Math.max(0,st.blink-dt*7);st.wink=Math.max(0,st.wink-dt*1.5);st.happy=Math.max(0,st.happy-dt*1.3);
+  const bl=Math.sin(Math.min(1,st.blink)*Math.PI),wk=Math.min(1,st.wink*2.5),hp=Math.min(1,st.happy*2.5);
+  const coolNow=st.cool+(st.act&&(st.act.name==='point'||st.act.name==='chin')?.12:0)-(st.act&&st.act.name==='wave'?.2:0);
+  const base=Math.max(coolNow,0),cl=[Math.max(base,bl,hp,st.winkEye===0?wk:0),Math.max(base,bl,hp,st.winkEye===1?wk:0)];
+  U.uEye.value.set(cl[0],cl[1],1-Math.max(hp,wk),THREE.MathUtils.lerp(-.22,.6,Math.max(hp,wk)));
+  // 彈簧
+  const bp=st.bp,bt=BODY[st.bodyPose],rb=1-Math.exp(-dt*4.5);for(const k in bt)if(k!=='knee')bp[k]+=(bt[k]-bp[k])*rb;
+  T.set(Math.sin(t*.6)*.02-el*.3+bp.hx,Math.sin(t*.43)*.04+Math.sin(t*1.1)*.012+az*.4+bp.hy,Math.sin(t*.31+1)*.025+bp.hz);spring(st.head,st.hv,T,50,8,dt);
   st.bv.z+=daz*.5*dt*8;st.bv.x-=del*.3*dt*8;spring(st.body,st.bv,Z,40,5,dt);if(st.body.length()>.22)st.body.setLength(.22);
-  st.av.z+=daz*.9*dt*8;st.av.x-=del*.5*dt*8;spring(st.arm,st.av,Z,22,3,dt);if(st.arm.length()>.35)st.arm.setLength(.35);
-  // 頭髮、裙擺：微風＋慣性（轉角度、甩手機會往反方向甩）
+  st.av.x-=daz*.02*dt*8;spring(st.arm,st.av,Z,22,3,dt);if(st.arm.length()>.05)st.arm.setLength(.05);
   st.gv.x-=daz*.05*dt*8;st.gv.y-=del*.02*dt*8;const gust=Math.pow(Math.max(0,Math.sin(t*.8)),3);
-  T.set(Math.sin(t*.9)*.008+Math.sin(t*2.3+1)*.004+gust*.016,0,Math.sin(t*.7+2)*.006+gust*.006);spring(st.hang,st.gv,T,30,3.2,dt);if(st.hang.length()>.05)st.hang.setLength(.05);
-  st.cv.x-=daz*.04*dt*8;st.cv.z+=del*.02*dt*8;
-  T.set(Math.sin(t*.55+.5)*.006+gust*.012,0,Math.sin(t*.8)*.005+gust*.005);spring(st.cape,st.cv,T,18,2.6,dt);if(st.cape.length()>.04)st.cape.setLength(.04);
-  U.uHang.value.copy(st.hang);U.uCape.value.copy(st.cape);
+  T.set(Math.sin(t*.9)*.008+Math.sin(t*2.3+1)*.004+gust*.016,0,Math.sin(t*.7+2)*.006+gust*.006);spring(st.hang,st.gv,T,30,3.2,dt);if(st.hang.length()>.06)st.hang.setLength(.06);
+  U.uHang.value.copy(st.hang);
   st.fv+=(-st.flinch*160-st.fv*11)*dt;st.flinch+=st.fv*dt;
   st.bobv+=(-st.bob*200-st.bobv*10)*dt;st.bob+=st.bobv*dt;
-  const br=Math.sin(t*1.9),br2=Math.sin(t*1.9-.6),w=Math.sin(t*.5),w2=Math.sin(t*.37+1);
-  const bd=st.body,fl=st.flinch;
-  // 重心左右換：骨盆側傾、腿反向補回來讓腳不滑；脊椎往回帶，肩膀保持水平
-  const hz=w*.035,hy=w2*.05;
-  add('Hips',fl*.05,hy,hz);add('LeftUpLeg',-fl*.05,-hy*.9,-hz);add('RightUpLeg',-fl*.05,-hy*.9,-hz);
-  B.Hips.position.copy(rpos.Hips);B.Hips.position.x+=w*.006;B.Hips.position.z+=st.bob*.03-Math.abs(w)*.002;   // 骨架根節點有 -90° 轉向：local z＝世界 -y…由 Armature 決定，位移量很小
-  add('Spine',-br*.01+bd.x*.35-fl*.1,-hy*.3,-hz*.6+bd.z*.35);
-  add('Spine1',-br*.014+bd.x*.35-fl*.14,0,-hz*.3+bd.z*.35);
-  add('Spine2',-br2*.018+bd.x*.3-fl*.1,hy*.2,-hz*.1+bd.z*.3);
-  // 頭：脖子四成、頭六成
+  const br=Math.sin(t*1.9),br2=Math.sin(t*1.9-.6),w=Math.sin(t*.5),bd=st.body,fl=st.flinch;
+  // 站姿：重心放一腳（骨盆側傾、另一腳膝蓋微彎），脊椎往回帶讓肩膀反向傾，才有曲線
+  const hz=bp.hip+w*.012,hy=bp.tw+Math.sin(t*.37+1)*.03;
+  add('Hips',fl*.05+bp.lean*.3,hy,hz);
+  const kp=sL>0?'Left':'Right',kn=sL>0?'Right':'Left';   // kp＝畫面右邊那隻腳（放鬆、微彎），kn＝支撐腳
+  add(kp+'UpLeg',-fl*.05-bp.lean*.3-.16,-hy*.9+.1,-hz+.05);add(kp+'Leg',.3,0,0);add(kp+'Foot',-.14,0,0);
+  add(kn+'UpLeg',-fl*.05-bp.lean*.3,-hy*.9,-hz);
+  B.Hips.position.copy(rpos.Hips);B.Hips.position.x+=-.012+w*.003;
+  add('Spine',-br*.01+bd.x*.35-fl*.1+bp.lean*.4,-hy*.2,-hz*.75+bd.z*.35);
+  add('Spine1',-br*.014+bd.x*.35-fl*.14+bp.lean*.4,hy*.1,-hz*.5+bd.z*.35);
+  add('Spine2',-br2*.018+bd.x*.3-fl*.1+bp.lean*.2,hy*.25,-hz*.3+bd.z*.3);
   const h=st.head;add('Neck',h.x*.4+br*.006,h.y*.4,h.z*.4-bd.z*.3);add('Head',h.x*.6-fl*.12,h.y*.6,h.z*.6-bd.z*.3);
-  // 手：自然放下、手肘微彎；呼吸時肩膀微抬；慣性擺動；揮手
-  for(const [S,sg] of [['Left',sL],['Right',-sL]]){const k=S[0];
-   const age=t-st.waveT[k],target=age<1.9?1:0;st.wave[k]+=(target-st.wave[k])*Math.min(1,dt*(target?7:4));const ww=ss(Math.min(1,st.wave[k]));
-   const sway=st.arm.z*.5+Math.sin(t*.8+(sg>0?0:1.3))*.02;
-   add(S+'Shoulder',0,0,sg*(br2*.03+fl*.12+ww*.18));
-   add(S+'Arm',(st.arm.x*.4-.06)*(1-ww)+fl*.1,sg*-.12*(1-ww),THREE.MathUtils.lerp(-sg*(O.armDown-fl*.18)+sway,sg*.95,ww));
-   add(S+'ForeArm',THREE.MathUtils.lerp(-O.elbow-fl*.5+st.arm.x*.3,-.15,ww),0,ww*sg*(1.15+Math.sin(age*11)*.32)+(1-ww)*(sg*.08+sway*.4));
-   add(S+'Hand',0,0,ww*sg*Math.sin(age*11-.8)*.25+(1-ww)*sg*.1);
-   // 手指微彎，比較不像假人
-   for(const f of ['Index','Middle','Ring','Pinky'])for(const n of [1,2,3])add(S+'Hand'+f+n,0,0,0);
-  }
-  flush()};
- // 手指自然彎曲：只做一次，改到 rest（往手掌方向彎：用骨頭自己的軸）
- const curl=new THREE.Quaternion();
- for(const S of ['Left','Right'])for(const f of ['Index','Middle','Ring','Pinky'])for(const n of [1,2,3]){const k=S+'Hand'+f+n;if(!B[k])continue;
-  curl.setFromAxisAngle(new THREE.Vector3(1,0,0),(O.curl||0)*(n===1?.7:1));rest[k].multiply(curl)}
+  for(const k of ['p','n']){const A_=arms[k];add(A_.S+'Shoulder',0,0,A_.sg*(br2*.03+fl*.12))}
+  flush();
+  for(const k of ['p','n']){const A_=arms[k];
+   ex.set(st.arm.x*A_.loose+A_.sg*fl*.03,br2*.004+fl*.03,Math.sin(t*.8+(k==='p'?0:1.3))*.006*A_.loose);
+   if(A_.pose==='wave')ex.x+=Math.sin(st.actT*11)*.045;
+   if(A_.pose==='flame')ex.y+=Math.sin(t*1.9)*.006;
+   solveArm(A_,dt,ex)}
+  // 火焰跟著手
+  flame.visible=st.flame>.01&&U.uFx.value>.01;U.uFlame.value=st.flame*U.uFx.value;
+  if(st.flame>.01){const A_=arms[st.act?st.act.side:'p'];root.updateMatrixWorld(true);const hb=B[A_.S+'HandMiddle1']||B[A_.S+'Hand'];
+   hb.getWorldPosition(UF.uHand.value);U.uHandV.value.copy(UF.uHand.value).applyMatrix4(camera.matrixWorldInverse);root.worldToLocal(UF.uHand.value)}
+ };
 
  // ---- 點一下的反應：看點的位置離哪個部位最近 ----
- const push=v=>{st.gv.addScaledVector(v,.5);st.cv.addScaledVector(v,.35);st.bv.z+=v.x*14;st.bv.x-=v.y*8;st.av.z+=v.x*26;st.av.x-=v.y*14;st.hv.z+=v.x*8};
- const nod=()=>{st.hv.x+=2.4;st.hv.z+=(Math.random()<.5?-1:1)*1.6};
- const wave=k=>{st.waveT[k]=st.t;st.hv.z+=(k==='L'?sL:-sL)*1.2};
- const flinchDo=()=>{st.fv+=2.6;st.bobv-=.5;st.flash=.8;jiggle&&jiggle.kick(new THREE.Vector3(0,.35,.05))};
+ const push=vv=>{st.gv.addScaledVector(vv,.5);st.bv.z+=vv.x*14;st.bv.x-=vv.y*8;st.av.x+=vv.x*3;st.hv.z+=vv.x*8};
+ const nod=()=>{st.hv.x+=2.2;st.hv.z+=(Math.random()<.5?-1:1)*1.4;st.wink=1;st.winkEye=Math.random()<.5?0:1};
+ const wave=k=>{play('wave',k);st.happy=.9};
+ const flinchDo=()=>{st.fv+=2.6;st.bobv-=.5;st.flash=.8;st.happy=1;jiggle&&jiggle.kick(new THREE.Vector3(0,.35,.05))};
  const P=V(),scr=(k,r)=>{B[k].getWorldPosition(P).project(camera);return [(P.x+1)/2*r.width+r.left,(1-P.y)/2*r.height+r.top]};
  let down=null;
  // 卡面會把指標抓走（拖曳換角度用），放開的事件到不了畫布，所以按下聽卡面、放開聽整頁
  (dom.parentElement||dom).addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('button'))return;down={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId}},true);
  addEventListener('pointerup',e=>{if(!down||e.pointerId!==down.id)return;const d=down;down=null;
   if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>8||performance.now()-d.t>400)return;
-  const r=dom.getBoundingClientRect(),unit=Math.hypot(...scr('Head',r).map((v,i)=>v-scr('Hips',r)[i]));   // 頭到骨盆的螢幕距離當尺
+  const r=dom.getBoundingClientRect(),unit=Math.hypot(...scr('Head',r).map((vv,i)=>vv-scr('Hips',r)[i]));   // 頭到骨盆的螢幕距離當尺
   let best=null,bd=unit*.34;
   for(const [k,act] of [['HeadTop_End','head'],['Head','head'],['LeftHand','L'],['LeftForeArm','L'],['RightHand','R'],['RightForeArm','R'],['Spine2','body'],['Spine','body'],['Hips','body'],['LeftLeg','body'],['RightLeg','body'],['LeftUpLeg','body'],['RightUpLeg','body']]){
    if(!B[k])continue;const [x,y]=scr(k,r),dd=Math.hypot(e.clientX-x,e.clientY-y);if(dd<bd){bd=dd;best=act}}
-  if(best==='head')nod();else if(best==='L'||best==='R')wave(best);else if(best==='body')flinchDo()});
+  if(best==='head')nod();else if(best==='L'||best==='R')wave((best==='L')===(sL>0)?'p':'n');else if(best==='body')flinchDo()});
  addEventListener('pointercancel',()=>{down=null});
- return {update,push,nod,wave,flinch:flinchDo,B,U,st,O,sL};
+ return {update,push,nod,wave,flinch:flinchDo,play,ACTS,POSE,BODY,arms,B,U,st,O,sL};
 }

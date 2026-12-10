@@ -47,7 +47,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
    <div class="skill"><b>特技</b><span>尚未開放</span></div></div>
  </div>
  <div class="slab3d" id="slab"><b class="kai">周瑜</b><span class="tag fill f-wu">吳</span><span class="rk"><span class="rx rx-UR"><u data-t="UR"><b>UR</b></u></span><i>★★★★★★</i></span></div>
- <p class="tip3d" id="hint">傾斜手機換角度，也可以拖曳卡面。點頭會點頭、點手會揮手、點身體會嚇一跳，甩手機全身會跟著晃。</p>
+ <p class="tip3d" id="hint">傾斜手機換角度，也可以拖曳卡面。她會自己擺姿勢、眨眼。點頭會對你眨眼、點手會揮手、點身體會笑，甩手機全身會晃。</p>
 </div></div>
 
 <script type="importmap">{"imports":{"three":"../lib/three.module.js","three/addons/":"../lib/jsm/"}}</script>
@@ -92,7 +92,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
 // ---- 體感：手機上方往前傾 → 從上往下看；下方往前傾 → 從下往上看；左右傾 → 從左右看 ----
 let base=null,gotSensor=false;const cal=[];
 const onOri=e=>{e.stopImmediatePropagation();   // 卡面特效自己也會讀感測、用另一組基準；擋掉它，角度統一由這頁給，不然兩組數值互搶會跳
- if(e.beta==null)return;if(!gotSensor)hint.textContent='傾斜手機換角度，也可以拖曳卡面。點頭會點頭、點手會揮手、點身體會嚇一跳，甩手機全身會跟著晃。';gotSensor=true;
+ if(e.beta==null)return;if(!gotSensor)hint.textContent='傾斜手機換角度，也可以拖曳卡面。她會自己擺姿勢、眨眼。點頭會對你眨眼、點手會揮手、點身體會笑，甩手機全身會晃。';gotSensor=true;
  let b=e.beta,gm=e.gamma||0;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
  if(so===90){[b,gm]=[-gm,b]}else if(so===-90||so===270){[b,gm]=[gm,-b]}
  // 有些手機第一筆是 0 或還沒穩：先收 12 筆再取平均當「正前方」，避免一開就往後仰（✅ Jay 2026-12-10 回報）
