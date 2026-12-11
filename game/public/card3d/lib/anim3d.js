@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 const MX='mixamorig';   // GLTFLoader 會把名字裡的冒號拿掉
 export function createAnim(root,clips,O={}){
- const st={on:true,auto:true,cur:'',spring:true,collide:true,breath:1};
+ const st={on:true,auto:true,cur:'',spring:true,collide:true,breath:1,micro:1,big:!!O.big};   // big＝自動播動捕大動作（Jay 2026-12-11：不要大動作，小動作多一點 → 預設關）
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),Qn=()=>new THREE.Quaternion(),M4=()=>new THREE.Matrix4();
  const bones={};root.traverse(o=>{if(o.isBone)bones[o.name]=o});
  const B=n=>bones[MX+n];
@@ -55,7 +55,7 @@ export function createAnim(root,clips,O={}){
   if(staffMode==='L'){B('LeftHand').getWorldPosition(g1);B('LeftHandMiddle1').getWorldPosition(g2);g1.add(g2).multiplyScalar(.5);
    // 模型空間：先把握點移到原點、轉到卡面的斜度、再移到左手
    const gl=g1.applyMatrix4(M4().copy(armNode.matrixWorld).invert()).add(V(...SL.off));
-   sM.makeRotationFromQuaternion(sRot);sT.makeTranslation(-(SL.grip[0]+sAxis.x*SL.slide),-(SL.grip[1]+sAxis.y*SL.slide),-(SL.grip[2]+sAxis.z*SL.slide));sM.multiply(sT);
+   qT.setFromAxisAngle(AX.z,staffRock).multiply(sRot);sM.makeRotationFromQuaternion(qT);sT.makeTranslation(-(SL.grip[0]+sAxis.x*SL.slide),-(SL.grip[1]+sAxis.y*SL.slide),-(SL.grip[2]+sAxis.z*SL.slide));sM.multiply(sT);
    sT.makeTranslation(gl.x,gl.y,gl.z);sM.premultiply(sT);
    sBone.matrixWorld.copy(armNode.matrixWorld).multiply(sM).multiply(handRest)}
   else sBone.matrixWorld.copy(B('RightHand').matrixWorld)};
@@ -128,22 +128,52 @@ export function createAnim(root,clips,O={}){
   bimp.set(0,0,0)};
  const push=v=>{impulse.add(v);bimp.addScaledVector(v,18)};
  // ---------- 每格 ----------
+ // ---------- 小動作（全部疊在卡片姿勢上，幅度小）：呼吸、重心換腳、歪頭看左右、右手和手指微動、長杖輕晃，偶爾一個小姿態 ----------
+ const AX={x:V(1,0,0),y:V(0,1,0),z:V(0,0,1)},qA=Qn();
+ const wr=(n,ax,ang)=>{const b=B(n);if(b&&ang){qA.setFromAxisAngle(AX[ax],ang);rotWorld(b,qA)}};
+ const head={y:0,p:0,r:0,ty:0,tp:0,tr:0,next:2};
+ const G={name:'',t:0,d:0};const GEST=O.gest||['tilt','hand','look','hip','lean','look2'];let gi=Math.floor(Math.random()*6);
+ const gesture=n=>{G.name=n;G.t=0;G.d={tilt:2.4,hand:2.6,hand2:2.2,look:2.8,look2:2.8,hip:2.2,lean:2.6,nod:1.1,flinch:.9,wave:2.0}[n]||2;if(n==='hip'||n==='flinch')bimp.set(0,n==='hip'?.25:.45,.1)};
+ let wsh=0;const micro=dt=>{const k=st.micro;if(!k)return;
+  const br=Math.sin(t*1.7),e=G.name?Math.pow(Math.sin(Math.PI*Math.min(1,G.t/G.d)),2):0,g=G.name;if(g){G.t+=dt;if(G.t>=G.d)G.name=''}
+  // 重心：慢慢在兩腳間換（停一下再換），臀部橫移＋傾斜，上身反向補回來，腿反向轉讓腳不滑
+  let w=Math.tanh(2.4*Math.sin(t*.33))*k;if(g==='hip')w+=e*1.1*(w>0?-1:1);wsh=w;
+  const hp=B('Hips');if(hp){const dx=.011*w;hp.position.x+=dx/Math.max(.2,sc);hp.updateMatrixWorld(true);wr('Hips','z',-.035*w);
+   const th=Math.asin(Math.max(-.2,Math.min(.2,dx/.5)));wr('LeftUpLeg','z',.035*w-th);wr('RightUpLeg','z',.035*w-th)}
+  wr('Spine','z',.022*w);wr('Spine1','z',.012*w);
+  // 呼吸
+  wr('Spine1','x',-br*.012*k);wr('Spine2','x',-br*.014*k);wr('LeftShoulder','z',br*.012*k);wr('RightShoulder','z',-br*.012*k);
+  if(g==='lean'){wr('Spine','x',.05*e);wr('Spine2','x',.04*e)}
+  if(g==='flinch'){wr('Spine','x',-.07*e);wr('Spine2','x',-.05*e)}
+  // 頭：每幾秒換一個小角度，偶爾看回正面
+  head.next-=dt;if(head.next<=0){head.next=2.2+Math.random()*3;const c=Math.random()<.3;head.ty=c?0:(Math.random()-.5)*.36;head.tp=c?0:(Math.random()-.5)*.12;head.tr=c?0:(Math.random()-.5)*.16}
+  let ty=head.ty,tp=head.tp,tr=head.tr;
+  if(g==='tilt'){tr+=.2*e;tp+=.04*e}if(g==='look'){ty+=.32*e}if(g==='look2'){ty-=.3*e;tr-=.08*e}if(g==='lean'){tp+=.08*e;tr-=.1*e}if(g==='nod'){tp+=.16*Math.sin(G.t*11)*e}if(g==='flinch'){tp-=.12*e}
+  const hk=1-Math.exp(-dt*3.2);head.y+=(ty-head.y)*hk;head.p+=(tp-head.p)*hk;head.r+=(tr-head.r)*hk;
+  wr('Neck','y',head.y*.4*k);wr('Head','y',head.y*.6*k);wr('Head','x',(head.p+br*.012)*k);wr('Head','z',head.r*k);
+  // 右手（垂著那隻）：輕輕擺、手腕轉、手指一根一根微動；小姿態時抬一下
+  const sw=Math.sin(t*.9+1),sw2=Math.sin(t*.57);
+  wr('RightArm','z',(sw2*.04)*k);wr('RightArm','x',sw*.03*k);wr('RightForeArm','x',(-.06-sw*.05)*k);wr('RightHand','y',sw2*.18*k);wr('RightHand','x',Math.sin(t*1.3)*.08*k);
+  if(g==='hand'){wr('RightArm','z',.08*e);wr('RightForeArm','z',-.3*e);wr('RightHand','y',-.5*e)}
+  if(g==='hand2'){wr('RightArm','x',-.25*e);wr('RightForeArm','x',-.45*e);wr('RightHand','x',-.3*e)}
+  if(g==='wave'){wr('RightArm','z',.12*e);wr('RightForeArm','z',-.4*e);wr('RightHand','z',Math.sin(G.t*9)*.35*e)}
+  for(let i=0;i<FING.length;i++){const b=B(FING[i]);if(!b)continue;const right=FING[i].startsWith('Right');b.rotateZ((right?1:-1)*(Math.sin(t*(right?1.1:.7)+i*.8)*.10+(right&&(g==='hand'||g==='wave')?-.25*e:0))*k)}
+  // 左手扛杖：手腕和杖身跟著呼吸輕晃
+  staffRock=Math.sin(t*.8)*.025*k+br*.01*k+(g==='hip'?e*.04:0)};
+ let staffRock=0;
  let t=Math.random()*10;const play=n=>{if(A[n]){go(n,.3);timer=6}};
  go(BASE,0);staffMode=staffWant;
  // 靜止的動作混合器不會每格重寫骨頭，所以我加的呼吸、碰撞修正要先還原，不然會一直累加
- const MOD=['Spine','Spine1','Spine2','Head','LeftArm','LeftForeArm','RightArm','RightForeArm'].map(B).filter(Boolean).map(b=>({b,q:b.quaternion.clone(),ok:false}));
+ const FING=[];for(const sd of ['Left','Right'])for(const f of ['Index','Middle','Ring','Pinky'])for(const k of [1,2])FING.push(sd+'Hand'+f+k);
+ const MOD=['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','RightShoulder','LeftArm','LeftForeArm','LeftHand','RightArm','RightForeArm','RightHand','LeftUpLeg','RightUpLeg'].concat(FING).map(B).filter(Boolean).map(b=>({b,q:b.quaternion.clone(),p:b.position.clone(),ok:false}));
  const update=dt=>{if(!st.on)return;t+=dt;
-  for(const m of MOD)if(m.ok)m.b.quaternion.copy(m.q);
+  for(const m of MOD)if(m.ok){m.b.quaternion.copy(m.q);m.b.position.copy(m.p)}
   if(st.auto&&!busy){if(holdT>0){holdT-=dt;if(holdT<=0){go(BASE,.6);timer=5+Math.random()*4}}
-   else{timer-=dt;if(timer<=0){const n=ONCE[onceI++%Math.max(1,ONCE.length)];if(n)go(n,.4);timer=6}}}
+   else{timer-=dt;if(timer<=0){if(st.big){const n=ONCE[onceI++%Math.max(1,ONCE.length)];if(n)go(n,.4);timer=6}else{gesture(GEST[gi++%GEST.length]);timer=4.5+Math.random()*4}}}}
   mixer.update(dt);
   if(busy&&trimEnd&&cur&&cur.time>=trimEnd){busy=false;trimEnd=0;go(BASE,.6);timer=5+Math.random()*4}
-  for(const m of MOD){m.q.copy(m.b.quaternion);m.ok=true}
-  // 呼吸、重心輕晃（疊在動作上）
-  if(st.breath){const k=st.breath,br=Math.sin(t*1.7),sw=Math.sin(t*.63);
-   const s1=B('Spine1'),s2=B('Spine2'),hd=B('Head'),sp=B('Spine');
-   if(s1)s1.rotateX(br*.012*k);if(s2)s2.rotateX(br*.014*k);if(sp)sp.rotateZ(sw*.012*k);
-   if(hd){hd.rotateX(-br*.02*k);hd.rotateZ(-sw*.014*k);hd.rotateY(Math.sin(t*.41)*.035*k)}}
+  for(const m of MOD){m.q.copy(m.b.quaternion);m.p.copy(m.b.position);m.ok=true}
+  root.updateMatrixWorld(true);micro(dt);
   root.updateMatrixWorld(true);colUpdate();
   if(st.collide){armCollide('Left');armCollide('Right')}
   if(st.spring)spring(Math.min(dt,1/30));
@@ -161,8 +191,9 @@ export function createAnim(root,clips,O={}){
    const pick=(n,rad)=>{const b=bones[n];if(!b)return 1e9;b.getWorldPosition(tmp);return ray.ray.distanceToPoint(tmp)/rad};
    const dHead=pick(MX+'Head',.09),dHand=Math.min(pick(MX+'LeftHand',.07),pick(MX+'RightHand',.07)),dBody=Math.min(pick(MX+'Spine1',.14),pick(MX+'Spine2',.14),pick(MX+'Hips',.14));
    const m=Math.min(dHead,dHand,dBody);if(m>1.3)return;
-   if(m===dHead)play(alt++%2?'agree':'heart_pose');else if(m===dHand)play('agree');else{play('hit_to_body_01');bimp.set(0,.5,.15)}})}
- return{update,play,push,st,mixer,actions:A,bones,COL,HCOL,SL};
+   if(st.big){if(m===dHead)play(alt++%2?'agree':'heart_pose');else if(m===dHand)play('agree');else{play('hit_to_body_01');bimp.set(0,.5,.15)}}
+   else if(m===dHead)gesture(alt++%2?'nod':'tilt');else if(m===dHand)gesture('wave');else gesture('flinch')})}
+ return{update,play,push,gesture,st,mixer,actions:A,bones,COL,HCOL,SL};
 }
 
 // 衣服質感：原色不打光，但布料（深色、偏藍紫的地方）加上緞面的柔光、邊緣絨光和細布紋；皮膚和頭髮維持原樣
