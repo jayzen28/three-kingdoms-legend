@@ -10,6 +10,10 @@ export function createAnim(root,clips,O={}){
  const B=n=>bones[MX+n];
  root.updateMatrixWorld(true);
  const armNode=B('Hips').parent;const A0inv=M4().copy(armNode.matrixWorld).invert();
+ // 右手肘的關節資料（T 字原姿勢）：手肘只能繞這根軸彎，而且只能往前彎（Jay 2026-12-11：手臂反折）
+ const RFA0=B('RightForeArm')?B('RightForeArm').quaternion.clone():null;const RHINGE=new THREE.Vector3(0,1,0);let RHSGN=1;
+ if(RFA0){const fa=B('RightForeArm'),ha=B('RightHand');fa.updateWorldMatrix(true,true);const wq=fa.getWorldQuaternion(new THREE.Quaternion());RHINGE.set(0,1,0).applyQuaternion(wq.clone().invert()).normalize();
+  const z0=ha.getWorldPosition(new THREE.Vector3()).z;fa.quaternion.copy(RFA0).multiply(new THREE.Quaternion().setFromAxisAngle(RHINGE,.3));fa.updateWorldMatrix(false,true);RHSGN=ha.getWorldPosition(new THREE.Vector3()).z>z0?1:-1;fa.quaternion.copy(RFA0);fa.updateWorldMatrix(false,true)}
  // 靜止姿勢下，把「模型空間的點」換成某根骨頭的本地座標（之後骨頭怎麼動，點都跟著）
  const toLocal=(bone,p)=>p.clone().applyMatrix4(armNode.matrixWorld).applyMatrix4(M4().copy(bone.matrixWorld).invert());
  // ---------- 動作 ----------
@@ -153,10 +157,14 @@ export function createAnim(root,clips,O={}){
   iN.subVectors(pole,iS);iN.addScaledVector(iD,-iN.dot(iD)).normalize();iP.copy(iS).addScaledVector(iD,a).addScaledVector(iN,hh);
   // 手肘位置在原姿勢和 IK 解之間依 w 混合（w 小時幾乎不動）
   iM.copy(iE).lerp(iP,Math.min(1,w*1.5));swing(ar,iS,iE,iM.sub(iE));
-  fa.getWorldPosition(iE);ha.getWorldPosition(iW);swing(fa,iE,iW,iM.subVectors(iT,iW))};
+  // 前臂＝原姿勢只繞肘軸往前彎（不扭轉、不反折），彎曲角度限制在 3°～150°；再轉上臂（肩關節內外旋）把手腕帶到目標
+  fa.getWorldPosition(iE);const d2=Math.min(iS.distanceTo(iT),(l1+l2)*.999);let flex=Math.PI-Math.acos(Math.max(-1,Math.min(1,(l1*l1+l2*l2-d2*d2)/(2*l1*l2))));flex=Math.max(.05,Math.min(2.6,flex));
+  fa.quaternion.copy(RFA0).multiply(qA.setFromAxisAngle(RHINGE,flex*RHSGN));fa.updateMatrixWorld(true);
+  ha.getWorldPosition(iW);iD.subVectors(iE,iS).normalize();va.subVectors(iW,iE);va.addScaledVector(iD,-va.dot(iD));vb.subVectors(iT,iE);vb.addScaledVector(iD,-vb.dot(iD));
+  if(va.lengthSq()>1e-8&&vb.lengthSq()>1e-8){va.normalize();vb.normalize();let ang=Math.acos(Math.max(-1,Math.min(1,va.dot(vb))));if(iN.crossVectors(va,vb).dot(iD)<0)ang=-ang;qA.setFromAxisAngle(iD,ang);rotWorld(ar,qA)}};
  // 手掌指向：讓指根朝 dir（世界方向）
  const aimHand=(dir,w)=>{const ha=B('RightHand'),mi=B('RightHandMiddle1');if(!ha||!mi||w<=0)return;ha.getWorldPosition(iW);mi.getWorldPosition(iM);const L=iW.distanceTo(iM);
-  iT.copy(iW).addScaledVector(dir,L).sub(iM);swing(ha,iW,iM,iT,w)};
+  va.subVectors(iM,iW).normalize();const an=va.angleTo(dir);const g=an>.8?.8/an:1;iT.copy(iW).addScaledVector(dir,L).sub(iM);swing(ha,iW,iM,iT,w*g)};
  const hd=V(),camL=V();let blinkT=2+Math.random()*3,blink=0,blinkN=0,lidS=0,blushS=0,leanS=0;
  const env=(x,a,b)=>{const u=Math.min(1,Math.max(0,x));return u<a?.5-.5*Math.cos(Math.PI*u/a):u>b?.5+.5*Math.cos(Math.PI*(u-b)/(1-b)):1};   // 進—停—出
  const micro=dt=>{const k=st.micro;if(!k)return;
@@ -190,11 +198,12 @@ export function createAnim(root,clips,O={}){
   const sw=Math.sin(t*.9+1),sw2=Math.sin(t*.57);
   wr('RightArm','z',sw2*.035*k);wr('RightArm','x',sw*.025*k);wr('RightForeArm','x',(-.05-sw*.04)*k);
   if(g==='wave'){const we=env(u,.3,.75);iT.copy(tgWave).applyMatrix4(armNode.matrixWorld);iP.copy(poleDn).applyMatrix4(armNode.matrixWorld);ikRight(iT.clone(),iP.clone(),we);
-   hd.set(Math.sin(G.t*7.5)*.38*we-.1,1,.15).normalize();aimHand(hd,we)}
+   {const fa=B('RightForeArm'),ha=B('RightHand');fa.getWorldPosition(iE);ha.getWorldPosition(iW);iD.subVectors(iW,iE).normalize();qA.setFromAxisAngle(iD,-1.0*we);rotWorld(fa,qA)}   // 前臂旋前約 75°，掌心朝鏡頭
+   const wv=Math.sin(G.t*7.5)*we;wr('RightForeArm','z',wv*.10);wr('RightHand','z',wv*.28)}   // 手腕左右擺，在真人手腕的範圍內
   if(g==='yawn'&&HEADB){const ye=env(u,.3,.7);iT.copy(tgYawn).applyMatrix4(HEADB.matrixWorld);iP.copy(poleDn).applyMatrix4(armNode.matrixWorld);ikRight(iT.clone(),iP.clone(),ye);hd.set(.95,.28,-.1).normalize();aimHand(hd,ye)}
   // 手指：順著彎的方向輕輕開合（兩手同方向才是握）
   const open=(g==='wave')?env(u,.3,.75):0;
-  for(let i=0;i<FING.length;i++){const b=B(FING[i]);if(!b)continue;const right=FING[i].startsWith('Right');b.rotateZ(((right?.05:.02)+Math.sin(t*(right?1.1:.7)+i*.8)*(right?.05:.02)-(right?open*.1:0))*k)}
+  for(let i=0;i<FING.length;i++){const b=B(FING[i]);if(!b)continue;const right=FING[i].startsWith('Right');b.rotateZ(((right?.05:.02)+Math.sin(t*(right?1.1:.7)+i*.8)*(right?.05:.02)-(right?open*.42:0))*k)}
   staffRock=Math.sin(t*.8)*.025*k+br*.01*k+(g==='hip'?e*.04:0);
   // 眨眼：每 2~6 秒一次，偶爾連眨兩下；表情另外疊半閉眼和臉紅
   blinkT-=dt;if(blinkT<=0&&blink<=0){blink=.2;if(blinkN>0){blinkN--;blinkT=.28}else{blinkT=2+Math.random()*4;blinkN=Math.random()<.2?1:0}}
