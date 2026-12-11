@@ -11,6 +11,10 @@ export function createAnim(root,clips,O={}){
  root.updateMatrixWorld(true);
  const armNode=B('Hips').parent;const A0inv=M4().copy(armNode.matrixWorld).invert();
  // 右手肘的關節資料（T 字原姿勢）：手肘只能繞這根軸彎，而且只能往前彎（Jay 2026-12-11：手臂反折）
+ // 每節手指的彎曲軸（local）：T 字時掌心朝下，往下捲＝手指方向 × 下方
+ const FAX={};for(const sd of ['Left','Right'])for(const f of ['Index','Middle','Ring','Pinky'])for(const k of [1,2,3]){const b=B(sd+'Hand'+f+k);if(!b||!b.children[0])continue;b.updateWorldMatrix(true,true);
+  const p0=b.getWorldPosition(new THREE.Vector3()),p1=b.children[0].getWorldPosition(new THREE.Vector3()),d=p1.sub(p0).normalize(),ax=d.cross(new THREE.Vector3(0,-1,0));if(ax.lengthSq()<1e-8)continue;
+  FAX[sd+'Hand'+f+k]=ax.normalize().applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert())}
  const RFA0=B('RightForeArm')?B('RightForeArm').quaternion.clone():null;const RHINGE=new THREE.Vector3(0,1,0);let RHSGN=1;
  if(RFA0){const fa=B('RightForeArm'),ha=B('RightHand');fa.updateWorldMatrix(true,true);const wq=fa.getWorldQuaternion(new THREE.Quaternion());RHINGE.set(0,1,0).applyQuaternion(wq.clone().invert()).normalize();
   const z0=ha.getWorldPosition(new THREE.Vector3()).z;fa.quaternion.copy(RFA0).multiply(new THREE.Quaternion().setFromAxisAngle(RHINGE,.3));fa.updateWorldMatrix(false,true);RHSGN=ha.getWorldPosition(new THREE.Vector3()).z>z0?1:-1;fa.quaternion.copy(RFA0);fa.updateWorldMatrix(false,true)}
@@ -203,7 +207,7 @@ export function createAnim(root,clips,O={}){
   if(g==='yawn'&&HEADB){const ye=env(u,.3,.7);iT.copy(tgYawn).applyMatrix4(HEADB.matrixWorld);iP.copy(poleDn).applyMatrix4(armNode.matrixWorld);ikRight(iT.clone(),iP.clone(),ye);hd.set(.95,.28,-.1).normalize();aimHand(hd,ye)}
   // 手指：順著彎的方向輕輕開合（兩手同方向才是握）
   const open=(g==='wave')?env(u,.3,.75):0;
-  for(let i=0;i<FING.length;i++){const b=B(FING[i]);if(!b)continue;const right=FING[i].startsWith('Right');b.rotateZ(((right?.05:.02)+Math.sin(t*(right?1.1:.7)+i*.8)*(right?.05:.02)-(right?open*.42:0))*k)}
+  for(let i=0;i<FING.length;i++){const b=B(FING[i]);if(!b)continue;const right=FING[i].startsWith('Right');const fx=FAX[FING[i]];if(fx)b.quaternion.multiply(qA.setFromAxisAngle(fx,((right?.05:.02)+Math.sin(t*(right?1.1:.7)+i*.8)*(right?.05:.02)-(right?open*.42:0))*k))}
   staffRock=Math.sin(t*.8)*.025*k+br*.01*k+(g==='hip'?e*.04:0);
   // 眨眼：每 2~6 秒一次，偶爾連眨兩下；表情另外疊半閉眼和臉紅
   blinkT-=dt;if(blinkT<=0&&blink<=0){blink=.2;if(blinkN>0){blinkN--;blinkT=.28}else{blinkT=2+Math.random()*4;blinkN=Math.random()<.2?1:0}}
