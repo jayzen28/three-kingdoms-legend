@@ -47,7 +47,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
    <div class="skill"><b>特技</b><span>尚未開放</span></div></div>
  </div>
  <div class="slab3d" id="slab"><b class="kai">張郃</b><span class="tag fill f-wei">魏</span><span class="rk"><span class="rx rx-UR"><u data-t="UR"><b>UR</b></u></span><i>★★★★★★</i></span></div>
- <p class="tip3d" id="hint">傾斜手機換角度，也可以拖曳卡面。她會呼吸、換重心、歪頭看你、動動手指。點頭會點頭或歪頭、點手會揮一下、點身體會縮一下，甩手機或點身體，胸部、頭髮、袖子和裙擺會晃。</p>
+ <p class="tip3d" id="hint">傾斜手機換角度，也可以拖曳卡面。她會眨眼、呼吸，不時打哈欠、揮手、害羞、深情看你、湊過來。點頭會點頭或被摸頭、點手會揮手、點身體會害羞。甩手機胸部和頭髮會晃。按「調整胸部」可以自己調範圍和彈跳。</p>
 </div></div>
 
 <script type="importmap">{"imports":{"three":"../lib/three.module.js","three/addons/":"../lib/jsm/"}}</script>
@@ -55,7 +55,8 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {createAnim,clothMaterial} from '../lib/anim3d.js';
+import {createAnim,clothMaterial,faceMaterial} from '../lib/anim3d.js';
+import {createJiggle} from '../lib/jiggle.js';
 {
 const card=document.getElementById('card'),cv=document.getElementById('cv'),load=document.getElementById('load'),hint=document.getElementById('hint');
 // 遊戲的卡面特效（UR 彩虹邊、閃光、金粉、右上角特效開關）
@@ -75,11 +76,20 @@ placeCam();
 const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
 new ResizeObserver(size).observe(card);size();
 let J=null,F=null;const Q=new URLSearchParams(location.search);
+const CHEST={b:[{c:[-0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09},{c:[0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09}],max:0.03,k:225,damp:3.7,soft:0.9};
 // Tripo 新流程（T-pose、Smart Mesh 四邊面、頭另外建模、Mixamo 骨架、動作庫動捕、Blender 加頭髮／裙擺骨鏈與長杖）
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=g.scene;let staff=null;
  // ✅ Jay 2026-12-10：無打光（原色）
- m.traverse(o=>{if(o.isMesh){const p=o.material;o.material=p.name==='mat_body'&&!Q.has('flat')?clothMaterial(p.map):new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide});o.frustumCulled=false;if(p.name==='mat_staff')staff=o}});
- F=createAnim(m,g.animations,{camera:cam,dom:cv,staff});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ m.updateMatrixWorld(true);let bodyMesh=null,face=null;
+ m.traverse(o=>{if(o.isMesh){const p=o.material;o.frustumCulled=false;
+  if(p.name==='mat_body'){bodyMesh=o;o.material=Q.has('flat')?new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide}):clothMaterial(p.map)}
+  else if(p.name==='mat_head'){o.material=faceMaterial(p.map,o);face=o.material.userData.U}
+  else{o.material=new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide});if(p.name==='mat_staff')staff=o}}});
+ // 胸部晃動：範圍和彈性可以在「調整胸部」面板自己調（存在這台裝置；按「複製數值」給我，我設成大家的預設）
+ if(bodyMesh){J=createJiggle(bodyMesh,{camera:cam,dom:cv,controls:ctl,key:'sgl-jiggle-zhanghe1',def:CHEST});
+  const mt=bodyMesh.material,cb=mt.onBeforeCompile;J.patch(mt);const jb=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{if(cb)cb(sh);jb(sh)};mt.customProgramCacheKey=()=>'clothjig';J.S.breathe=.006}
+ F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ if(Q.has('tune'))openTune();
  s.add(m);load.remove();
 },e=>{load.textContent='正在載入模型… '+(e.total?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1048576).toFixed(1)+' MB')},
  e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
@@ -87,7 +97,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
 // ---- 體感：手機上方往前傾 → 從上往下看；下方往前傾 → 從下往上看；左右傾 → 從左右看 ----
 let base=null,gotSensor=false;const cal=[];
 const onOri=e=>{e.stopImmediatePropagation();   // 卡面特效自己也會讀感測、用另一組基準；擋掉它，角度統一由這頁給，不然兩組數值互搶會跳
- if(e.beta==null)return;if(!gotSensor)hint.textContent='傾斜手機換角度，也可以拖曳卡面。她會呼吸、換重心、歪頭看你、動動手指。點頭會點頭或歪頭、點手會揮一下、點身體會縮一下，甩手機或點身體，胸部、頭髮、袖子和裙擺會晃。';gotSensor=true;
+ if(e.beta==null)return;if(!gotSensor)hint.textContent='傾斜手機換角度，也可以拖曳卡面。她會眨眼、呼吸，不時打哈欠、揮手、害羞、深情看你、湊過來。點頭會點頭或被摸頭、點手會揮手、點身體會害羞。甩手機胸部和頭髮會晃。按「調整胸部」可以自己調範圍和彈跳。';gotSensor=true;
  let b=e.beta,gm=e.gamma||0;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
  if(so===90){[b,gm]=[-gm,b]}else if(so===-90||so===270){[b,gm]=[gm,-b]}
  // 有些手機第一筆是 0 或還沒穩：先收 12 筆再取平均當「正前方」，避免一開就往後仰（✅ Jay 2026-12-10 回報）
@@ -116,6 +126,28 @@ const ask=()=>{if(asked)return;asked=true;
  if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')DeviceMotionEvent.requestPermission().catch(()=>{})};
 addEventListener('pointerdown',ask,{capture:true,once:true});addEventListener('touchend',ask,{capture:true,once:true});
 
+// ---- 調整胸部：範圍（點模型放中心、拉滑桿改大小）和彈跳（幅度、彈性、阻尼）----
+const tune=document.createElement('div');tune.id='tune';tune.hidden=true;
+tune.innerHTML=`<style>#tune{position:fixed;left:0;right:0;bottom:0;z-index:99;background:rgba(10,8,14,.92);color:#eadfc8;font-size:13px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #d4a853;max-height:46dvh;overflow:auto}
+#tune b{color:#d4a853}#tune .r{display:flex;align-items:center;gap:6px;margin:3px 0}#tune .r span{width:5.2em;flex:none}#tune .r input{flex:1;min-width:0}#tune .r i{width:3.4em;text-align:right;font-style:normal;opacity:.8}
+#tune button{background:#2a2230;color:#eadfc8;border:1px solid #6b5a3a;border-radius:6px;padding:5px 9px;font-size:13px}#tune button.on{background:#d4a853;color:#1a1410}#tune textarea{width:100%;height:3.2em;background:#16121c;color:#cfc;border:1px solid #444;font-size:11px}
+#tuneBtn{position:fixed;right:8px;bottom:8px;z-index:98;background:rgba(20,16,24,.8);color:#d4a853;border:1px solid #d4a853;border-radius:16px;padding:5px 11px;font-size:12px}</style>
+<div class="r"><b>調整胸部</b><button data-s="0" class="on">畫面左邊</button><button data-s="1">畫面右邊</button><button id="tShake">彈一下</button><button id="tClose" style="margin-left:auto">關閉</button></div>
+<div style="opacity:.8;margin:2px 0 4px">紅色＝目前選的那一邊會動的範圍。直接點模型可以把中心移到那裡。</div>
+<div id="tRows"></div>
+<div class="r"><button id="tCopy">複製數值</button><button id="tReset">重設</button><span id="tMsg" style="width:auto;opacity:.8"></span></div><textarea id="tOut" readonly></textarea>`;
+document.body.appendChild(tune);const tuneBtn=document.createElement('button');tuneBtn.id='tuneBtn';tuneBtn.textContent='調整胸部';document.body.appendChild(tuneBtn);
+const TR=[['rx','範圍寬',.02,.16,.001,1],['ry','範圍高',.02,.16,.001,1],['d','範圍深',.02,.2,.001,1],['soft','邊緣柔和',.3,3,.05,0],['max','彈跳幅度',0,.09,.001,0],['k','彈性（快慢）',40,500,5,0],['damp','阻尼（停多快）',.5,12,.1,0]];
+let tSel=0;
+const tFill=()=>{const P=J.P,rows=tune.querySelector('#tRows');rows.innerHTML=TR.map(([k,n,a,b,st,per])=>{const v=per?P.b[tSel][k]:P[k];return `<div class="r"><span>${n}</span><input type="range" data-k="${k}" data-p="${per}" min="${a}" max="${b}" step="${st}" value="${v}"><i>${(+v).toFixed(st<.01?3:st<1?2:0)}</i></div>`}).join('');
+ tune.querySelector('#tOut').value=JSON.stringify(P)};
+function openTune(){if(!J)return;tune.hidden=false;tuneBtn.hidden=true;J.setEdit(true);J.select(tSel);J.S.onChange=tFill;tFill()}
+tuneBtn.onclick=openTune;
+tune.addEventListener('input',e=>{const t=e.target;if(!t.dataset.k)return;const v=+t.value;if(t.dataset.p==='1')J.P.b[tSel][t.dataset.k]=v;else J.P[t.dataset.k]=v;J.sync();J.save();t.nextElementSibling.textContent=v.toFixed(+t.step<.01?3:+t.step<1?2:0);tune.querySelector('#tOut').value=JSON.stringify(J.P)});
+tune.addEventListener('click',e=>{const t=e.target;if(t.dataset.s){tSel=+t.dataset.s;J.select(tSel);tune.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===t));tFill()}
+ else if(t.id==='tShake')J.shake();else if(t.id==='tClose'){tune.hidden=true;tuneBtn.hidden=false;J.setEdit(false)}
+ else if(t.id==='tReset'){J.reset();tFill()}
+ else if(t.id==='tCopy'){const o=tune.querySelector('#tOut');o.value=JSON.stringify(J.P);o.select();const ok=m=>tune.querySelector('#tMsg').textContent=m;(navigator.clipboard?navigator.clipboard.writeText(o.value).then(()=>ok('已複製，貼給我就可以')):Promise.reject()).catch(()=>ok('請長按下面的文字複製'))}});
 // ---- 簡潔版／一般版 ----
 const slab=document.getElementById('slab');
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const simple=b.dataset.m==='s';card.classList.toggle('s',simple);slab.hidden=!simple;
@@ -129,15 +161,15 @@ card.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;c
 const up=e=>{if(drag&&e.pointerId===drag.id){drag=null;if(!gotSensor){want.x=0;want.y=0}}};
 card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
 
-window.__z=v=>{zoomTo=v};window.__c3d={get F(){return F},want,tilt,placeCam,cam,T,THREE,s,r,cv};
+window.__z=v=>{zoomTo=v};window.__c3d={get F(){return F},get J(){return J},want,tilt,placeCam,cam,T,THREE,s,r,cv};
 const clock=new THREE.Clock();
 const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);
  const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;
- zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));DIST=2.12-zoom*0.95;T.y=0.5+zoom*0.21;placeCam();   // 全身／半身
+ zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();   // 全身／半身
  // 卡面閃光、粒子視差跟著同一個角度走
  if(FX)SG.CardFX.tilt(tilt.x/MAXAZ,-tilt.y/MAXEL);
  card.style.setProperty('--bx',(tilt.x/MAXAZ).toFixed(4));card.style.setProperty('--by',(tilt.y/MAXEL).toFixed(4));
- if(F&&!window.__hold)F.update(dt);r.render(s,cam);requestAnimationFrame(loop)};
+ if(!window.__hold){if(F)F.update(dt);if(J)J.update(dt)}r.render(s,cam);requestAnimationFrame(loop)};
 loop();
 }
 </script>
