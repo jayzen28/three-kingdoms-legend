@@ -15,27 +15,42 @@ export function createAnim(root,clips,O={}){
  // ---------- 動作 ----------
  const mixer=new THREE.AnimationMixer(root);const A={};
  for(const c of clips){const n=c.name.replace(/^.*\|/,'').replace(/\.\d+$/,'');
-  c.tracks=c.tracks.filter(t=>!/^(hair_|skirt_|sleeve_)/.test(t.name)&&!/\.scale$/.test(t.name));   // 彈簧骨由程式帶
+  c.tracks=c.tracks.filter(t=>!/^(hair_|skirt_|sleeve_|breast_)/.test(t.name)&&!/\.scale$/.test(t.name));   // 彈簧骨由程式帶
   // 動捕會走位：水平位移只留 35%，不然會走出卡面
   for(const t of c.tracks)if(/Hips\.position$/.test(t.name)){const v=t.values,x0=v[0],z0=v[2];for(let i=0;i<v.length;i+=3){v[i]=x0+(v[i]-x0)*.35;v[i+2]=z0+(v[i+2]-z0)*.35}}
   A[n]=mixer.clipAction(c)}
  const BASE=A[O.base||'card_pose']?(O.base||'card_pose'):(A.idle?'idle':Object.keys(A)[0]);
- const ONCE=(O.once||['cast_a_spell','heart_pose','slash','agree']).filter(n=>A[n]);
+ const ONCE=(O.once||['cast_a_spell','heart_pose','agree']).filter(n=>A[n]);
  // 長杖在哪隻手：L＝卡面姿勢（左手扛在肩後）、R＝右手握、0＝收起來、keep＝不變
- const STAFF=Object.assign({card_pose:'L',idle:'R',standing_relax:'R',cast_a_spell:'R',slash:'R',hit_to_body_01:'keep',fold_arms:0,greet_01:0,heart_pose:0,agree:0},O.staffMode||{});
+ const STAFF=Object.assign({card_pose:'L',idle:'R',standing_relax:'R',cast_a_spell:0,slash:'R',hit_to_body_01:0,fold_arms:0,greet_01:0,heart_pose:0,agree:0},O.staffMode||{});
+ // 動捕片段頭尾是立正站姿（Jay：立正很醜），只播中間有動作的那段
+ const TRIM=Object.assign({heart_pose:[.9,4.3],agree:[1.5,3.3],cast_a_spell:[0,5.2]},O.trim||{});let trimEnd=0;
  let cur=null,timer=5+Math.random()*3,onceI=0,busy=false,holdT=0;
  const go=(n,fade=.45)=>{const a=A[n];if(!a)return;const once=n!==BASE&&n!=='fold_arms'&&n!=='idle'&&n!=='standing_relax';
-  a.reset();a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,Infinity);a.clampWhenFinished=once;a.enabled=true;a.setEffectiveWeight(1);
+  a.reset();a.time=once&&TRIM[n]?TRIM[n][0]:0;trimEnd=once&&TRIM[n]?TRIM[n][1]:0;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,Infinity);a.clampWhenFinished=once;a.enabled=true;a.setEffectiveWeight(1);
   if(cur&&cur!==a)a.crossFadeFrom(cur,fade,false);a.play();cur=a;st.cur=n;busy=once;holdT=(!once&&n!==BASE)?4.5:0;
-  const m=STAFF[n];if(m!=='keep')staffWant=m===undefined?'R':m};
+  const m=STAFF[n];if(m!=='keep')staffWant=m===undefined?'R':m;staffHold=cur&&fade>0&&staffWant!==0?fade+.1:0};
  mixer.addEventListener('finished',()=>{busy=false;go(BASE,.6);timer=5+Math.random()*4});
  // ---------- 長杖：改掛在一根自己算位置的骨頭上，才能換手 ----------
- const staff=O.staff||null;let staffWant='L',staffMode='L',staffK=1;const sBone=new THREE.Bone();sBone.matrixAutoUpdate=false;
+ const staff=O.staff||null;let staffWant='L',staffMode='L',staffK=1,staffHold=0;const sBone=new THREE.Bone();sBone.matrixAutoUpdate=false;
  const SL=Object.assign({axis:[0.9542,0.1912,0.2299],grip:[-0.3368,0.8184,0.0074],dir:[0.5,0.86,0.1],slide:0.3,off:[0,0,0]},O.staffL||{});
  let handRest=null;const sAxis=V(...SL.axis).normalize(),sDir=V(...SL.dir).normalize(),sRot=Qn().setFromUnitVectors(sAxis,sDir);
  if(staff&&staff.isSkinnedMesh){const i=staff.skeleton.bones.indexOf(B('RightHand'));
   if(i>=0){handRest=M4().multiplyMatrices(A0inv,B('RightHand').matrixWorld);staff.skeleton.bones[i]=sBone}}
- const sM=M4(),sT=M4(),g1=V(),g2=V();
+ const sM=M4(),sT=M4(),g1=V(),g2=V(),Hinv=handRest?M4().copy(handRest).invert():M4(),Wm=M4(),piv=V(),sp=V(),spu=V(),sa=V(),sb=V(),qC=Qn(),qS=Qn(),qT=Qn(),mR=M4();
+ const TMIN=O.staffT?O.staffT[0]:-.539,TMAX=O.staffT?O.staffT[1]:.541;
+ // 長杖碰撞：沿杖身取樣，被身體的球頂到就以握點為軸轉開（修正量做平滑，不會抖）
+ const staffCollide=dt=>{Wm.multiplyMatrices(sBone.matrixWorld,Hinv);const sl=staffMode==='L'?SL.slide:0;
+  piv.set(SL.grip[0]+sAxis.x*sl,SL.grip[1]+sAxis.y*sl,SL.grip[2]+sAxis.z*sl).applyMatrix4(Wm);qC.identity();
+  for(let it=0;it<5;it++){let best=0,bt=0;const bpu=sb.set(0,0,0);
+   for(let i=0;i<=14;i++){const tt=TMIN+(TMAX-TMIN)*i/14;if(Math.abs(tt-sl)<.07)continue;
+    sp.set(SL.grip[0]+sAxis.x*tt,SL.grip[1]+sAxis.y*tt,SL.grip[2]+sAxis.z*tt).applyMatrix4(Wm).sub(piv).applyQuaternion(qC).add(piv);
+    if(pushOut(sp,tt>TMAX-.22?.04:.02,spu,COL)){const d=spu.lengthSq();if(d>best){best=d;bt=tt;sa.copy(sp);bpu.copy(spu)}}}
+   if(!best)break;
+   sa.sub(piv);spu.copy(sa).add(bpu);const l=sa.length();if(l<1e-4)break;sa.normalize();spu.normalize();qT.setFromUnitVectors(sa,spu);qC.premultiply(qT)}
+  qS.slerp(qC,1-Math.exp(-dt*14));
+  mR.makeRotationFromQuaternion(qS);sT.makeTranslation(piv.x,piv.y,piv.z);mR.premultiply(sT);sT.makeTranslation(-piv.x,-piv.y,-piv.z);mR.multiply(sT);
+  sBone.matrixWorld.premultiply(mR)};
  const placeStaff=()=>{if(!handRest)return;
   if(staffMode==='L'){B('LeftHand').getWorldPosition(g1);B('LeftHandMiddle1').getWorldPosition(g2);g1.add(g2).multiplyScalar(.5);
    // 模型空間：先把握點移到原點、轉到卡面的斜度、再移到左手
@@ -48,25 +63,25 @@ export function createAnim(root,clips,O={}){
  const sc0=V().setFromMatrixScale(armNode.matrixWorld).y;
  const COL=(O.col||[
   ['Spine2',[ .052,.722,.072],.068],['Spine2',[-.052,.722,.072],.068],   // 胸
-  ['Spine2',[0,.775,.03],.075],['Spine1',[0,.70,.035],.072],['Spine',[0,.63,.03],.074],   // 軀幹
+  ['Spine2',[0,.775,.03],.075],['Spine1',[0,.70,.035],.072],['Spine',[0,.63,.03],.078],['Spine',[0,.585,.02],.092],   // 軀幹
   ['Hips',[0,.53,.015],.105],['LeftUpLeg',[.058,.43,.02],.072],['RightUpLeg',[-.058,.43,.02],.072],
   ['Head',[0,.93,0],.058]]).map(([bn,p,r])=>({b:B(bn),l:toLocal(B(bn),V(...p)),r:r,w:V()}));
  const HCOL=[['LeftShoulder',[.095,.80,0],.045],['RightShoulder',[-.095,.80,0],.045],['Spine2',[0,.79,-.01],.07]].map(([bn,p,r])=>({b:B(bn),l:toLocal(B(bn),V(...p)),r:r,w:V()}));
  let sc=1;const colUpdate=()=>{sc=V().setFromMatrixScale(armNode.matrixWorld).y/sc0*sc0;for(const c of COL)c.w.copy(c.l).applyMatrix4(c.b.matrixWorld);for(const c of HCOL)c.w.copy(c.l).applyMatrix4(c.b.matrixWorld)};
  const pushOut=(p,r,out,list)=>{out.set(0,0,0);let hit=false;for(const c of list){const dx=p.x-c.w.x,dy=p.y-c.w.y,dz=p.z-c.w.z,d=Math.hypot(dx,dy,dz),R=(c.r+r)*sc;if(d<R&&d>1e-6){const k=(R-d)/d;out.x+=dx*k;out.y+=dy*k;out.z+=dz*k;hit=true}}return hit};
  // ---------- 手臂碰撞：手肘、前臂、手腕、指根被球頂到，就轉上臂／前臂讓開 ----------
- const pS=V(),pE=V(),pW=V(),pT=V(),pM=V(),pu=V(),va=V(),vb=V(),qR=Qn(),qP=Qn(),qPi=Qn();
- const rotWorld=(b,R)=>{b.parent.getWorldQuaternion(qP);qPi.copy(qP).invert();b.quaternion.premultiply(qP.multiply(R)).premultiply(qPi);b.updateMatrixWorld(true)};
+ const pF=V(),pS=V(),pE=V(),pW=V(),pT=V(),pM=V(),pu=V(),va=V(),vb=V(),qR=Qn(),qP=Qn(),qPi=Qn();
+ const rotWorld=(b,R)=>{b.parent.getWorldQuaternion(qP);qPi.copy(qP).invert();b.quaternion.premultiply(qP).premultiply(R).premultiply(qPi);b.updateMatrixWorld(true)};
  const swing=(b,pivot,p,push,gain=1)=>{va.subVectors(p,pivot);vb.copy(va).addScaledVector(push,gain);const l=va.length();if(l<1e-5)return;va.normalize();vb.normalize();qR.setFromUnitVectors(va,vb);rotWorld(b,qR)};
- const armCollide=side=>{const ar=B(side+'Arm'),fa=B(side+'ForeArm'),ha=B(side+'Hand'),mi=B(side+'HandMiddle1');if(!ar||!fa||!ha)return;
+ const armCollide=side=>{const ar=B(side+'Arm'),fa=B(side+'ForeArm'),ha=B(side+'Hand'),mi=B(side+'HandMiddle1'),tip=B(side+'HandMiddle3')||mi;if(!ar||!fa||!ha)return;
   const rA=.03,rH=.034;
-  for(let it=0;it<4;it++){let any=false;
+  for(let it=0;it<5;it++){let any=false;
    ar.getWorldPosition(pS);fa.getWorldPosition(pE);
    if(pushOut(pE,rA,pu,COL)){swing(ar,pS,pE,pu);any=true}
-   fa.getWorldPosition(pE);ha.getWorldPosition(pW);(mi||ha).getWorldPosition(pT);pM.addVectors(pE,pW).multiplyScalar(.5);
+   fa.getWorldPosition(pE);ha.getWorldPosition(pW);(mi||ha).getWorldPosition(pT);(tip||ha).getWorldPosition(pF);pM.addVectors(pE,pW).multiplyScalar(.5);
    // 前臂上最深的那一點決定怎麼轉
    let best=0,bp=null;const bpu=vb.clone();
-   for(const [p,r] of [[pM,rA],[pW,rH],[pT,rH]]){if(pushOut(p,r,pu,COL)){const d=pu.lengthSq();if(d>best){best=d;bp=p;bpu.copy(pu)}}}
+   for(const [p,r] of [[pM,rA],[pW,rH],[pT,rH],[pF,.022]]){if(pushOut(p,r,pu,COL)){const d=pu.lengthSq();if(d>best){best=d;bp=p;bpu.copy(pu)}}}
    if(bp){const pp=bp.clone(),ps=bpu.clone();
     // 一半由上臂讓、一半由前臂讓，手不會只折手肘
     swing(ar,pS,pp,ps,.5);fa.getWorldPosition(pE);swing(fa,pE,pp.add(ps.clone().multiplyScalar(.5)),ps,.6);any=true}
@@ -99,7 +114,19 @@ export function createAnim(root,clips,O={}){
     inv.copy(b.matrixWorld).invert();to.copy(nx).applyMatrix4(inv).normalize();
     q.setFromUnitVectors(j.axis,to);b.quaternion.copy(j.rest).multiply(q);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix)}}
   impulse.multiplyScalar(0)};
- const push=v=>{impulse.add(v)};
+ // ---------- 胸部彈跳：兩根胸骨各掛一個彈簧，身體一動就慢半拍跟上、回彈 ----------
+ const BR=Object.assign({k:170,damp:5.2,max:.03,grav:.0},O.breast||{});
+ const brs=['breast_l','breast_r'].map(n=>bones[n]).filter(Boolean).map(b=>({b,rest:b.position.clone(),x:V(),v:V(),init:false}));
+ const bt=V(),bo=V(),bq=Qn(),bimp=V();
+ const breast=dt=>{for(const j of brs){const b=j.b;b.position.copy(j.rest);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix);
+   bt.setFromMatrixPosition(b.matrixWorld);const s=V().setFromMatrixScale(b.parent.matrixWorld).y;
+   if(!j.init||j.x.distanceTo(bt)>.25*s){j.x.copy(bt);j.v.set(0,0,0);j.init=true}
+   j.v.addScaledVector(bimp,s);
+   for(let i=0;i<2;i++){const h=dt/2;j.v.addScaledVector(bo.subVectors(bt,j.x),BR.k*h).multiplyScalar(Math.exp(-BR.damp*h));j.x.addScaledVector(j.v,h)}
+   bo.subVectors(j.x,bt);const m=BR.max*s;if(bo.length()>m){bo.setLength(m);j.x.copy(bt).add(bo)}
+   b.parent.getWorldQuaternion(bq);bo.applyQuaternion(bq.invert()).divideScalar(s);b.position.copy(j.rest).add(bo);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix)}
+  bimp.set(0,0,0)};
+ const push=v=>{impulse.add(v);bimp.addScaledVector(v,18)};
  // ---------- 每格 ----------
  let t=Math.random()*10;const play=n=>{if(A[n]){go(n,.3);timer=6}};
  go(BASE,0);staffMode=staffWant;
@@ -110,6 +137,7 @@ export function createAnim(root,clips,O={}){
   if(st.auto&&!busy){if(holdT>0){holdT-=dt;if(holdT<=0){go(BASE,.6);timer=5+Math.random()*4}}
    else{timer-=dt;if(timer<=0){const n=ONCE[onceI++%Math.max(1,ONCE.length)];if(n)go(n,.4);timer=6}}}
   mixer.update(dt);
+  if(busy&&trimEnd&&cur&&cur.time>=trimEnd){busy=false;trimEnd=0;go(BASE,.6);timer=5+Math.random()*4}
   for(const m of MOD){m.q.copy(m.b.quaternion);m.ok=true}
   // 呼吸、重心輕晃（疊在動作上）
   if(st.breath){const k=st.breath,br=Math.sin(t*1.7),sw=Math.sin(t*.63);
@@ -119,10 +147,11 @@ export function createAnim(root,clips,O={}){
   root.updateMatrixWorld(true);colUpdate();
   if(st.collide){armCollide('Left');armCollide('Right')}
   if(st.spring)spring(Math.min(dt,1/30));
-  if(staff){const want=staffWant===staffMode&&staffWant!==0?1:0;staffK+=(want-staffK)*(1-Math.exp(-dt*10));
+  if(staff){staffHold-=dt;const want=staffWant===staffMode&&staffWant!==0&&staffHold<=0?1:0;staffK+=(want-staffK)*(1-Math.exp(-dt*10));
    if(staffK<.04&&staffWant!==0&&staffWant!==staffMode)staffMode=staffWant;
    staff.visible=staffK>.03;if(staff.material){staff.material.transparent=staffK<.99;staff.material.opacity=staffK}
-   placeStaff()}};
+   placeStaff();if(st.collide&&handRest&&staff.visible)staffCollide(dt)}
+  breast(Math.min(dt,1/30))};
  // ---------- 點擊反應：頭 → 比心／比讚；手 → 比讚；身體 → 受擊 ----------
  if(O.dom&&O.camera){const ray=new THREE.Raycaster(),nd=new THREE.Vector2();let dn=null,alt=0;
   O.dom.addEventListener('pointerdown',e=>{dn={x:e.clientX,y:e.clientY,t:performance.now()}});
@@ -132,6 +161,33 @@ export function createAnim(root,clips,O={}){
    const pick=(n,rad)=>{const b=bones[n];if(!b)return 1e9;b.getWorldPosition(tmp);return ray.ray.distanceToPoint(tmp)/rad};
    const dHead=pick(MX+'Head',.09),dHand=Math.min(pick(MX+'LeftHand',.07),pick(MX+'RightHand',.07)),dBody=Math.min(pick(MX+'Spine1',.14),pick(MX+'Spine2',.14),pick(MX+'Hips',.14));
    const m=Math.min(dHead,dHand,dBody);if(m>1.3)return;
-   if(m===dHead)play(alt++%2?'agree':'heart_pose');else if(m===dHand)play('agree');else play('hit_to_body_01')})}
+   if(m===dHead)play(alt++%2?'agree':'heart_pose');else if(m===dHand)play('agree');else{play('hit_to_body_01');bimp.set(0,.5,.15)}})}
  return{update,play,push,st,mixer,actions:A,bones,COL,HCOL,SL};
 }
+
+// 衣服質感：原色不打光，但布料（深色、偏藍紫的地方）加上緞面的柔光、邊緣絨光和細布紋；皮膚和頭髮維持原樣
+export function clothMaterial(map,o={}){const m=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
+ const U={uCloth:{value:o.amount==null?1:o.amount}};m.userData.U=U;
+ m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCN;varying vec3 vCV;')
+   .replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_SKINNING\nvCN=normalize(transformedNormal);\n#else\nvCN=normalize(normalMatrix*normal);\n#endif\nvCV=-mvPosition.xyz;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uCloth;varying vec3 vCN;varying vec3 vCV;')
+   .replace('#include <map_fragment>',`#include <map_fragment>
+   {vec3 c=diffuseColor.rgb;float lum=dot(c,vec3(.3,.55,.15));
+    float skin=smoothstep(.02,.10,c.r-c.b)*step(.45,c.r);
+    float cloth=(1.-smoothstep(.42,.62,lum))*(1.-skin)*uCloth;
+    vec3 N=normalize(vCN);if(!gl_FrontFacing)N=-N;vec3 Vd=normalize(vCV);
+    vec3 L=normalize(vec3(.35,.7,.6));vec3 H=normalize(L+Vd);
+    float ndl=dot(N,L),ndv=clamp(dot(N,Vd),0.,1.);
+    float wrap=.80+.20*smoothstep(-.4,.9,ndl);
+    float spec=pow(max(dot(N,H),0.),9.)*.10;
+    float rim=pow(1.-ndv,3.)*.30;
+    #ifdef USE_MAP
+    vec2 w=vMapUv*vec2(1700.);float weave=(sin(w.x)*sin(w.y))*.035;
+    #else
+    float weave=0.;
+    #endif
+    vec3 tint=mix(vec3(.72,.68,1.),c*2.2+.15,.5);
+    vec3 cc=c*(wrap+weave)+tint*(spec+rim);
+    diffuseColor.rgb=mix(c,cc,cloth);}`)};
+ m.customProgramCacheKey=()=>'cloth1';return m}
