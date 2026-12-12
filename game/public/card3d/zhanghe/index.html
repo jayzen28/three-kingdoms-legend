@@ -86,9 +86,32 @@ placeCam();
 const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
 new ResizeObserver(size).observe(card);size();
 // 轉場用：2D 原圖投影到模型上＋模型後面一張 2D 原圖當背板（開頭畫面＝原圖）
-const PJ={uPJ:{value:0},uPJM:{value:new THREE.Matrix4()},uPJT:{value:null},uPJS:{value:new THREE.Vector4(1,1,0,0)}};
+const PJ={uPJB:{value:0},uPJ:{value:0},uPJM:{value:new THREE.Matrix4()},uPJT:{value:null},uPJS:{value:new THREE.Vector4(1,1,0,0)}};
 const bdrop=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));bdrop.renderOrder=-10;bdrop.visible=false;bdrop.frustumCulled=false;
 new THREE.TextureLoader().load('card2d_cut.webp',t=>{t.colorSpace=THREE.SRGBColorSpace;PJ.uPJT.value=t;bdrop.material.map=t;bdrop.material.needsUpdate=true;s.add(bdrop)});
+let BAKE=false;
+// 樣品（?bake）：把 2D 原圖從對好構圖的鏡頭「烘」到頂點上——只烘鏡頭看得到、面向鏡頭的地方，其他保留模型原本的貼圖；身材固定成 2D 比例
+const bakeArt=m=>{const W=1024,H=Math.round(W/cam.aspect),M=PJ.uPJM.value,u=PJ.uPJS.value;
+ const dm=new THREE.ShaderMaterial({side:THREE.DoubleSide,vertexShader:'#include <common>\n#include <skinning_pars_vertex>\nvarying float vZ;void main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvZ=gl_Position.z/gl_Position.w*.5+.5;}',
+  fragmentShader:'varying float vZ;void main(){float z=floor(clamp(vZ,0.,1.)*16777215.);gl_FragColor=vec4(floor(z/65536.)/255.,floor(mod(z,65536.)/256.)/255.,mod(z,256.)/255.,1.);}'});
+ const rt=new THREE.WebGLRenderTarget(W,H),fc=cam.clone();fc.position.copy(fitPos);fc.quaternion.copy(fitQ);fc.updateMatrixWorld();
+ const bv=bdrop.visible;bdrop.visible=false;s.overrideMaterial=dm;const cc=r.getClearColor(new THREE.Color()),ca=r.getClearAlpha(),tm=r.toneMapping;r.toneMapping=THREE.NoToneMapping;
+ r.setRenderTarget(rt);r.setClearColor(0xffffff,1);r.clear();r.render(s,fc);r.setRenderTarget(null);r.setClearColor(cc,ca);r.toneMapping=tm;s.overrideMaterial=null;bdrop.visible=bv;
+ const px=new Uint8Array(W*H*4);r.readRenderTargetPixels(rt,0,0,W,H,px);rt.dispose();
+ const zat=(x,y)=>{const i=(y*W+x)*4;return (px[i]*65536+px[i+1]*256+px[i+2])/16777215};
+ const v=new THREE.Vector3(),c=new THREE.Vector4();let nv=0,nb=0;
+ m.traverse(o=>{if(!o.isMesh||o.material.name==='staffm')return;const g=o.geometry,P=g.attributes.position,n=P.count,wp=new Float32Array(n*3),out=new Float32Array(n*3);
+  for(let i=0;i<n;i++){if(o.isSkinnedMesh)o.getVertexPosition(i,v);else v.fromBufferAttribute(P,i);v.applyMatrix4(o.matrixWorld);wp[i*3]=v.x;wp[i*3+1]=v.y;wp[i*3+2]=v.z}
+  const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.BufferAttribute(wp,3));if(g.index)tg.setIndex(g.index);tg.computeVertexNormals();const N=tg.attributes.normal;
+  for(let i=0;i<n;i++){c.set(wp[i*3],wp[i*3+1],wp[i*3+2],1).applyMatrix4(M);const x=c.x/c.w*.5+.5,y=c.y/c.w*.5+.5,z=c.z/c.w*.5+.5;nv++;
+   if(x<=0||x>=1||y<=0||y>=1)continue;const X=Math.min(W-1,x*W|0),Y=Math.min(H-1,y*H|0);
+   let zb=1;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=X+dx,yy=Y+dy;if(xx>=0&&xx<W&&yy>=0&&yy<H)zb=Math.min(zb,zat(xx,yy))}
+   const d=z-zb;const vis=1-THREE.MathUtils.smoothstep(d,BK.z0,BK.z1);
+   v.set(fitPos.x-wp[i*3],fitPos.y-wp[i*3+1],fitPos.z-wp[i*3+2]).normalize();const f=Math.abs(v.x*N.getX(i)+v.y*N.getY(i)+v.z*N.getZ(i));
+   const w=vis*THREE.MathUtils.smoothstep(f,BK.f0,BK.f1);out[i*3]=x*u.x+u.z;out[i*3+1]=y*u.y+u.w;out[i*3+2]=w;if(w>.5)nb++}
+  g.setAttribute('aPJ',new THREE.BufferAttribute(out,3))});
+ console.log('bake',nv,nb);PJ.uPJB.value=1;BAKE=true};
+const BK=Object.assign({z0:.00012,z1:.0003,f0:.08,f1:.3},window.__bk||{});
 let J=null,F=null,eyeL=null;const Q=new URLSearchParams(location.search);
 const CHEST={b:[{c:[-0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09},{c:[0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09}],max:0.03,k:225,damp:3.7,soft:0.9};
 // Tripo 新流程（T-pose、Smart Mesh 四邊面、頭另外建模、Mixamo 骨架、動作庫動捕、Blender 加頭髮／裙擺骨鏈與長杖）
@@ -98,16 +121,18 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  m.traverse(o=>{if(o.isMesh){const p=o.material;o.frustumCulled=false;
   if(p.name==='mat_body'){bodyMesh=o;o.material=Q.has('flat')?new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide}):clothMaterial(p.map,{mesh:o});window.__cloth=o.material.userData.U}
   else if(p.name==='mat_head'){o.material=faceMaterial(p.map,o);face=o.material.userData.U}
-  else{o.material=new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide});if(p.name==='mat_staff')staff=o}}});
+  else{o.material=new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide});if(p.name==='mat_staff'){staff=o;o.material.name='staffm'}}}});
  // 胸部晃動：範圍和彈性可以在「調整胸部」面板自己調（存在這台裝置；按「複製數值」給我，我設成大家的預設）
  if(bodyMesh){J=createJiggle(bodyMesh,{camera:cam,dom:cv,controls:ctl,key:'sgl-jiggle-zhanghe1',def:CHEST});
   const mt=bodyMesh.material,cb=mt.onBeforeCompile;J.patch(mt);const jb=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{if(cb)cb(sh);jb(sh)};mt.customProgramCacheKey=()=>'clothjig';J.S.breathe=.006}
  {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
+ if(Q.has('bake')&&!window.__p2b)window.__p2b={RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]};
  F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.15,leg:1.22,cdn:.04,cx:-.045},p2t:{LeftShoulder:[.035,0,0],RightShoulder:[-.035,0,0]},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
  m.traverse(o=>{if(o.isMesh)projPatch(o.material,PJ)});
  s.add(m);load.remove();
- if(Q.has('no2d')||Q.has('tune')||Q.has('rest')||Q.has('act'))tf.classList.add('off');else{F.st.auto=false;setTimeout(tfStart,900)}
+ if(Q.has('bake')){tf.classList.add('off');F.st.auto=false;F.st.p2d=1;for(let i=0;i<45;i++)F.update(1/30);m.updateMatrixWorld(true);fitCam();bakeArt(m);F.st.auto=true}
+ else if(Q.has('no2d')||Q.has('tune')||Q.has('rest')||Q.has('act'))tf.classList.add('off');else{F.st.auto=false;setTimeout(tfStart,900)}
 },e=>{load.textContent='正在載入模型… '+(e.total?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1048576).toFixed(1)+' MB')},
  e=>{console.error('model load failed',e);load.textContent='模型載入失敗：'+(e&&e.message||e)});
 
@@ -214,7 +239,7 @@ window.__z=v=>{zoomTo=v};window.__c3d={get F(){return F},get J(){return J},want,
 const clock=new THREE.Clock();
 const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);
  const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;
- zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=fitW;if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);
+ zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=BAKE?1:fitW;if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);
   if(tfOrb>0){const a=(.16+want.x*.004)*tfOrb*fitW;_oq.setFromAxisAngle(_oy,a);cam.position.sub(fitPiv).applyQuaternion(_oq).multiplyScalar(1-.06*tfOrb*fitW).add(fitPiv);cam.quaternion.premultiply(_oq)}   // 還穿著 2D 原圖時先轉一點角度，看得出它是立體的
   cam.updateMatrixWorld()}   // 全身／半身；轉場時從 2D 構圖滑回來
  // 卡面閃光、粒子視差跟著同一個角度走

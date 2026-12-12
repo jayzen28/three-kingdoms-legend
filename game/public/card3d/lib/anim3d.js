@@ -332,10 +332,11 @@ export function faceMaterial(map,mesh,o={}){const m=new THREE.MeshBasicMaterial(
 // PJ＝{uPJ,uPJM(投影鏡頭的 viewProj),uPJT(原圖),uPJS(卡面 uv→圖片 uv 的縮放與位移)}，所有材質共用同一份。
 export function projPatch(m,PJ){const prev=m.onBeforeCompile,pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
  m.onBeforeCompile=(sh,r)=>{if(prev)prev(sh,r);Object.assign(sh.uniforms,PJ);
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uPJM;varying vec4 vPJ;').replace('#include <project_vertex>','#include <project_vertex>\nvPJ=uPJM*modelMatrix*vec4(transformed,1.);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uPJM;varying vec4 vPJ;attribute vec3 aPJ;varying vec3 vPJb;').replace('#include <project_vertex>','#include <project_vertex>\nvPJ=uPJM*modelMatrix*vec4(transformed,1.);vPJb=aPJ;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ,uPJB;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;varying vec3 vPJb;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
    .replace('#include <opaque_fragment>',`#include <opaque_fragment>
    gl_FragColor.rgb=NeutralToneMapping(gl_FragColor.rgb);   // 材質關掉內建色調映射、自己做，投影上去的原圖才不會被壓灰
    if(uPJ>.001){vec2 cu=vPJ.xy/vPJ.w*.5+.5;if(cu.x>0.&&cu.x<1.&&cu.y>0.&&cu.y<1.){vec4 t=texture2D(uPJT,cu*uPJS.xy+uPJS.zw);
-     float bg=1.-t.a;if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}`)};
- m.customProgramCacheKey=()=>pk+'|pj';m.toneMapped=false;m.needsUpdate=true;return m}
+     float bg=1.-t.a;if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}
+   if(uPJB>.001&&vPJb.z>.001){vec4 t=texture2D(uPJT,vPJb.xy);gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJB*t.a*clamp(vPJb.z,0.,1.));}   // 烘在頂點上的原圖（會跟著身體動）`)};
+ m.customProgramCacheKey=()=>pk+'|pj2';m.toneMapped=false;m.needsUpdate=true;return m}
