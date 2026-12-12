@@ -332,11 +332,19 @@ export function faceMaterial(map,mesh,o={}){const m=new THREE.MeshBasicMaterial(
 // PJ＝{uPJ,uPJM(投影鏡頭的 viewProj),uPJT(原圖),uPJS(卡面 uv→圖片 uv 的縮放與位移)}，所有材質共用同一份。
 export function projPatch(m,PJ){const prev=m.onBeforeCompile,pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
  m.onBeforeCompile=(sh,r)=>{if(prev)prev(sh,r);Object.assign(sh.uniforms,PJ);
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uPJM;varying vec4 vPJ;attribute vec3 aPJ;varying vec3 vPJb;').replace('#include <project_vertex>','#include <project_vertex>\nvPJ=uPJM*modelMatrix*vec4(transformed,1.);vPJb=aPJ;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ,uPJB;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;varying vec3 vPJb;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uPJM;varying vec4 vPJ;attribute vec4 aPJ;varying vec4 vPJb;').replace('#include <project_vertex>','#include <project_vertex>\nvPJ=uPJM*modelMatrix*vec4(transformed,1.);vPJb=aPJ;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ,uPJB,uPLid;uniform vec3 uPJH;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;varying vec4 vPJb;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
    .replace('#include <opaque_fragment>',`#include <opaque_fragment>
    gl_FragColor.rgb=NeutralToneMapping(gl_FragColor.rgb);   // 材質關掉內建色調映射、自己做，投影上去的原圖才不會被壓灰
    if(uPJ>.001){vec2 cu=vPJ.xy/vPJ.w*.5+.5;if(cu.x>0.&&cu.x<1.&&cu.y>0.&&cu.y<1.){vec4 t=texture2D(uPJT,cu*uPJS.xy+uPJS.zw);
      float bg=1.-t.a;if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}
-   if(uPJB>.001&&vPJb.z>.001){vec4 t=texture2D(uPJT,vPJb.xy);gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJB*t.a*clamp(vPJb.z,0.,1.));}   // 烘在頂點上的原圖（會跟著身體動）`)};
- m.customProgramCacheKey=()=>pk+'|pj2';m.toneMapped=false;m.needsUpdate=true;return m}
+   if(uPJB>.001){if(vPJb.w>.5)discard;   // 2D 沒有的多餘髮絲
+    vec3 c0=gl_FragColor.rgb;float l0=dot(c0,vec3(.3,.55,.15));
+    float hk=smoothstep(.02,.12,c0.b-c0.r)*smoothstep(.2,.35,l0)*(1.-smoothstep(.12,.22,c0.b-c0.g));c0=mix(c0,c0*uPJH,hk*uPJB);   // 沒貼到原圖的頭髮：調成原圖的髮色
+    vec4 t=texture2D(uPJT,vPJb.xy);vec3 a=t.rgb;
+    if(uPLid>.01){for(int k=0;k<2;k++){vec4 E=k==0?vec4(.2905,.804,.034,.0123):vec4(.4246,.8048,.028,.0123);vec2 d=(vPJb.xy-E.xy)/E.zw;
+      if(abs(d.x)<1.15&&abs(d.y)<1.7){float sq=sqrt(max(0.,1.-d.x*d.x/1.32));float top=1.15*sq+.25,bot=-.95*sq;float edge=mix(top,bot,uPLid);float sd=smoothstep(1.15,1.,abs(d.x));
+       float cov=smoothstep(edge-.12,edge+.12,d.y)*(1.-smoothstep(top-.05,top+.3,d.y))*sd;a=mix(a,vec3(.956,.776,.716),cov);
+       float ln=(1.-smoothstep(.10,.24,abs(d.y-edge)))*smoothstep(1.1,.9,abs(d.x))*smoothstep(.02,.2,uPLid);a=mix(a,vec3(.03,.02,.035),ln);}}}   // 眨眼畫在原圖的眼睛上
+    gl_FragColor.rgb=mix(c0,a,uPJB*t.a*clamp(vPJb.z,0.,1.));}`)};
+ m.customProgramCacheKey=()=>pk+'|pj3';m.toneMapped=false;m.needsUpdate=true;return m}
