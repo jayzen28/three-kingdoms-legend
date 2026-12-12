@@ -24,6 +24,7 @@ export function createAnim(root,clips,O={}){
   set('Spine2',L(S.sh),1,1);set('Neck',1/L(S.sh),1,1);
   set('LeftUpLeg',L(S.leg),1,L(S.leg));set('RightUpLeg',L(S.leg),1,L(S.leg));
   const c=Array.isArray(S.chest)?S.chest:[S.chest,S.chest,S.chest];for(const n of ['breast_l','breast_r']){const b=bones[n];if(b)b.scale.set(L(c[0]),L(c[1]),L(c[2]))}
+  const pb=window.__p2b||O.p2b||{};for(const n in pb){const b=B(n)||bones[n],v=pb[n];if(b)b.scale.set(L(v[0]),L(v[1]),L(v[2]))}
   for(const j of brs){j.b.position.copy(j.rest);j.b.position.y-=(S.cdn||0)*w;j.b.position.x+=(Math.sign(j.rest.x)*(S.cout||0)+(S.cx||0))*w}};
  const RFA0=B('RightForeArm')?B('RightForeArm').quaternion.clone():null;const RHINGE=new THREE.Vector3(0,1,0);let RHSGN=1;
  if(RFA0){const fa=B('RightForeArm'),ha=B('RightHand');fa.updateWorldMatrix(true,true);const wq=fa.getWorldQuaternion(new THREE.Quaternion());RHINGE.set(0,1,0).applyQuaternion(wq.clone().invert()).normalize();
@@ -264,11 +265,13 @@ export function createAnim(root,clips,O={}){
 
 // 衣服質感：原色不打光，但布料（深色、偏藍紫的地方）加上緞面的柔光、邊緣絨光和細布紋；皮膚和頭髮維持原樣
 export function clothMaterial(map,o={}){const m=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
- const U={uCloth:{value:o.amount==null?1:o.amount}};m.userData.U=U;
+ const U={uCloth:{value:o.amount==null?1:o.amount},uBQ:{value:new THREE.Matrix4()},uCr:{value:new THREE.Vector4(.05,.572,.118,.532)},uCr2:{value:new THREE.Vector4(.0028,-.005,.85,0)}};m.userData.U=U;   // uCr＝大腿根肉痕（靜止座標 x0,y0,x1,y1，左右對稱）；uCr2＝線寬、弧度、深淺、除錯格線
+ const mesh=o.mesh;if(mesh&&mesh.isSkinnedMesh){mesh.updateWorldMatrix(true,false);const r=mesh.skeleton.bones[0];r.updateWorldMatrix(true,false);
+  let top=mesh;while(top.parent)top=top.parent;U.uBQ.value.copy(top.matrixWorld).invert().multiply(r.matrixWorld).multiply(mesh.skeleton.boneInverses[0])}
  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCN;varying vec3 vCV;')
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCN;varying vec3 vCV;uniform mat4 uBQ;varying vec3 vBP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBP=(uBQ*vec4(position,1.)).xyz;')
    .replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_SKINNING\nvCN=normalize(transformedNormal);\n#else\nvCN=normalize(normalMatrix*normal);\n#endif\nvCV=-mvPosition.xyz;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uCloth;varying vec3 vCN;varying vec3 vCV;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uCloth;uniform vec4 uCr,uCr2;varying vec3 vCN;varying vec3 vCV;varying vec3 vBP;')
    .replace('#include <map_fragment>',`#include <map_fragment>
    {vec3 c=diffuseColor.rgb;float lum=dot(c,vec3(.3,.55,.15));
     float skin=smoothstep(.02,.10,c.r-c.b)*step(.45,c.r);
@@ -286,8 +289,14 @@ export function clothMaterial(map,o={}){const m=new THREE.MeshBasicMaterial({map
     #endif
     vec3 tint=mix(vec3(.72,.68,1.),c*2.2+.15,.5);
     vec3 cc=c*(wrap+weave)+tint*(spec+rim);
-    diffuseColor.rgb=mix(c,cc,cloth);}`)};
- m.customProgramCacheKey=()=>'cloth1';return m}
+    diffuseColor.rgb=mix(c,cc,cloth);
+    if(vBP.z>0.&&uCr2.z>0.){float ax=abs(vBP.x),t=(ax-uCr.x)/(uCr.z-uCr.x);
+     if(t>-.1&&t<1.1){float yc=mix(uCr.y,uCr.w,t)+uCr2.y*4.*t*(1.-t);float d=vBP.y-yc;
+      float ln=(1.-smoothstep(uCr2.x*.35,uCr2.x,abs(d)))*smoothstep(-.1,.15,t)*(1.-smoothstep(.8,1.1,t));
+      float sh=(1.-smoothstep(0.,uCr2.x*5.,-d))*step(d,0.)*.35*smoothstep(0.,.3,t)*(1.-smoothstep(.7,1.1,t));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.80,.60,.58),skin*uCr2.z*max(ln,sh));}}
+    if(uCr2.w>.5){vec2 g=abs(fract(vBP.xy/.02)-.5);if(max(g.x,g.y)>.46)diffuseColor.rgb=mix(diffuseColor.rgb,fract(vBP.y/.1)<.2?vec3(1.,0.,0.):vec3(0.,1.,0.),.7);}}`)};
+ m.customProgramCacheKey=()=>'cloth2';return m}
 
 // 臉：不動原本的臉，只在眨眼／半閉眼時把眼皮（膚色＋睫毛線）蓋下來，臉紅是疊一層淡粉。位置用頭部模型的靜止座標（模型空間）。
 export function faceMaterial(map,mesh,o={}){const m=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});

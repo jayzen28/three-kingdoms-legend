@@ -92,14 +92,14 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  // ✅ Jay 2026-12-10：無打光（原色）
  m.updateMatrixWorld(true);let bodyMesh=null,face=null;
  m.traverse(o=>{if(o.isMesh){const p=o.material;o.frustumCulled=false;
-  if(p.name==='mat_body'){bodyMesh=o;o.material=Q.has('flat')?new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide}):clothMaterial(p.map)}
+  if(p.name==='mat_body'){bodyMesh=o;o.material=Q.has('flat')?new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide}):clothMaterial(p.map,{mesh:o});window.__cloth=o.material.userData.U}
   else if(p.name==='mat_head'){o.material=faceMaterial(p.map,o);face=o.material.userData.U}
   else{o.material=new THREE.MeshBasicMaterial({map:p.map,side:THREE.DoubleSide});if(p.name==='mat_staff')staff=o}}});
  // 胸部晃動：範圍和彈性可以在「調整胸部」面板自己調（存在這台裝置；按「複製數值」給我，我設成大家的預設）
  if(bodyMesh){J=createJiggle(bodyMesh,{camera:cam,dom:cv,controls:ctl,key:'sgl-jiggle-zhanghe1',def:CHEST});
   const mt=bodyMesh.material,cb=mt.onBeforeCompile;J.patch(mt);const jb=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{if(cb)cb(sh);jb(sh)};mt.customProgramCacheKey=()=>'clothjig';J.S.breathe=.006}
  {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
- F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.22,leg:1.1,cdn:.04,cx:-.045},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[1.75,1.25,2],sh:1.6,leg:1.22,cdn:.04,cx:-.045},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
  s.add(m);load.remove();
  if(Q.has('no2d')||Q.has('tune')||Q.has('rest')||Q.has('act'))tf.classList.add('off');else{F.st.auto=false;setTimeout(tfStart,900)}
