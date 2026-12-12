@@ -99,7 +99,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  if(bodyMesh){J=createJiggle(bodyMesh,{camera:cam,dom:cv,controls:ctl,key:'sgl-jiggle-zhanghe1',def:CHEST});
   const mt=bodyMesh.material,cb=mt.onBeforeCompile;J.patch(mt);const jb=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{if(cb)cb(sh);jb(sh)};mt.customProgramCacheKey=()=>'clothjig';J.S.breathe=.006}
  {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
- F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,.15,0,0]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.22,leg:1.1,cdn:.04,cx:-.045},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
  s.add(m);load.remove();
  if(Q.has('no2d')||Q.has('tune')||Q.has('rest')||Q.has('act'))tf.classList.add('off');else{F.st.auto=false;setTimeout(tfStart,900)}
@@ -175,7 +175,7 @@ card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
 
 // ---- 2D 卡 → 3D 卡轉場 ----
 // 3D 一開始要跟 2D 卡同構圖（Jay 2026-12-12）：用「兩眼中間」和「骨盆中心」兩個點，解出鏡頭的距離、位置和傾斜，讓這兩點落在 2D 圖上同樣的位置
-const FIT=Object.assign({a:[.35,.20],b:[.51,.75]},Q.has('fitp')?JSON.parse(Q.get('fitp')):{});
+const FIT=Object.assign({a:[.35,.20],b:[.62,.75]},Q.has('fitp')?JSON.parse(Q.get('fitp')):{});
 const fitPos=new THREE.Vector3(),fitQ=new THREE.Quaternion();let fitW=0,fitOK=false;
 const fitCam=()=>{if(!F||!eyeL)return;const hb=F.bones.mixamorigHead,hp=F.bones.mixamorigHips;if(!hb||!hp)return;
  const A=hb.localToWorld(eyeL.clone()),B=hp.getWorldPosition(new THREE.Vector3()),t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),as=cam.aspect;
