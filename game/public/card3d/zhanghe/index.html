@@ -30,7 +30,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
 @keyframes mist3d{to{background-position:6% -3%,-5% 2%,0 2%}}
 @keyframes fog3d{from{filter:blur(0)}to{filter:blur(1px);opacity:.8}}
 /* 2D 卡 → 3D 卡轉場（Jay 2026-12-12）：先顯示原本的 2D 卡面，卡面晃一下、掃光蓄亮，從胸口開一個發光的洞往外擴，露出後面的 3D 角色，同時鏡頭往前推 */
-.tf{position:absolute;inset:0;z-index:5;pointer-events:none;perspective:900px;--r:-12;--b:1;--s:1;--ry:0deg;--fo:0;--ro:0;--so:0;--sw:120}
+.tf{position:absolute;inset:0;z-index:2;pointer-events:none;perspective:900px;--r:-12;--b:1;--s:1;--ry:0deg;--fo:0;--ro:0;--so:0;--sw:120}
 .tf.off{display:none}
 .tf img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;transform:rotateY(var(--ry)) scale(var(--s));filter:brightness(var(--b));
  -webkit-mask-image:radial-gradient(circle at 50% 42%,transparent calc(var(--r) * 1%),#000 calc(var(--r) * 1% + 7%));mask-image:radial-gradient(circle at 50% 42%,transparent calc(var(--r) * 1%),#000 calc(var(--r) * 1% + 7%))}
@@ -77,7 +77,7 @@ const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
 r.setPixelRatio(Math.min(devicePixelRatio,2));r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.NeutralToneMapping;r.setClearColor(0,0);
 const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,832/1216,0.01,100);
 // 視角：以上半身為中心繞（球面座標）。tilt.x＝左右，tilt.y＝上下，單位：度
-const T=new THREE.Vector3(0,0.5,0);let DIST=2.12,zoom=0.66,zoomTo=0.66;const MAXAZ=26.6,MAXEL=21; // ✅ Jay 2026-12-10：轉的角度減少 30%
+const T=new THREE.Vector3(0,0.5,0);let DIST=2.12,zoom=0.66,zoomTo=0.66;const NB0=new URLSearchParams(location.search).has('nobake'),MAXAZ=NB0?26.6:15,MAXEL=NB0?21:10; // ✅ Jay 2026-12-10：轉的角度減少 30%
 const ROLL=-0.07;   // 卡面構圖微微傾斜（2D 卡面的畫法）
 const ctl={enabled:true,target:T},tilt={x:0,y:0},want={x:0,y:0};
 const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils.degToRad(tilt.y);
@@ -87,7 +87,7 @@ const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false
 new ResizeObserver(size).observe(card);size();
 // 轉場用：2D 原圖投影到模型上＋模型後面一張 2D 原圖當背板（開頭畫面＝原圖）
 let artReady=null;   // window.__pj：除錯用
-const PJ={uPJH:{value:new THREE.Vector3(1,1,1)},uPLid:{value:0},uPJB:{value:0},uPJ:{value:0},uPJM:{value:new THREE.Matrix4()},uPJT:{value:null},uPJS:{value:new THREE.Vector4(1,1,0,0)}};
+const PJ={uSHK:{value:9},uPJH:{value:new THREE.Vector3(1,1,1)},uPLid:{value:0},uPJB:{value:0},uPJ:{value:0},uPJM:{value:new THREE.Matrix4()},uPJT:{value:null},uPJS:{value:new THREE.Vector4(1,1,0,0)}};
 const bdrop=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));bdrop.renderOrder=-10;bdrop.visible=false;bdrop.frustumCulled=false;
 new THREE.TextureLoader().load('card2d_cut.webp',t=>{t.colorSpace=THREE.SRGBColorSpace;PJ.uPJT.value=t;texPixArt=(()=>{const im=t.image,c=document.createElement('canvas');c.width=416;c.height=608;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,416,608);const d=x.getImageData(0,0,416,608).data;return (u,v)=>{const X=Math.min(415,Math.max(0,u*416|0)),Y=Math.min(607,Math.max(0,v*608|0)),i=(Y*416+X)*4;return [d[i]/255,d[i+1]/255,d[i+2]/255,d[i+3]/255]}})();artReady&&artReady();bdrop.material.map=t;bdrop.material.needsUpdate=true;s.add(bdrop)});
 let BAKE=false;
@@ -95,7 +95,7 @@ let BAKE=false;
 const texPix=tex=>{const im=tex.image,W=512,H=512,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;
  return (u,v)=>{const X=Math.min(W-1,Math.max(0,u*W|0)),Y=Math.min(H-1,Math.max(0,v*H|0)),i=(Y*W+X)*4;return [d[i]/255,d[i+1]/255,d[i+2]/255,d[i+3]/255]}};
 const hairLike=c=>{const l=c[0]*.3+c[1]*.55+c[2]*.15;return l>.55&&c[2]>=c[0]*1.03&&c[1]>=c[0]&&c[2]-c[1]<.12};
-const bakeArt=m=>{const W=1024,H=Math.round(W/cam.aspect),M=PJ.uPJM.value,u=PJ.uPJS.value;
+const bakeArt=m=>{m0=m;const W=1024,H=Math.round(W/cam.aspect),M=PJ.uPJM.value,u=PJ.uPJS.value;
  const dm=new THREE.ShaderMaterial({side:THREE.DoubleSide,vertexShader:'#include <common>\n#include <skinning_pars_vertex>\nattribute vec4 aPJ;varying float vZ;varying float vK;void main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvZ=gl_Position.z/gl_Position.w*.5+.5;vK=aPJ.w;}',
   fragmentShader:'varying float vZ;varying float vK;void main(){if(vK>.5)discard;float z=floor(clamp(vZ,0.,1.)*16777215.);gl_FragColor=vec4(floor(z/65536.)/255.,floor(mod(z,65536.)/256.)/255.,mod(z,256.)/255.,1.);}'});
  const rt=new THREE.WebGLRenderTarget(W,H),fc=cam.clone();fc.position.copy(fitPos);fc.quaternion.copy(fitQ);fc.updateMatrixWorld();const px=new Uint8Array(W*H*4);
@@ -111,14 +111,14 @@ const bakeArt=m=>{const W=1024,H=Math.round(W/cam.aspect),M=PJ.uPJM.value,u=PJ.u
   const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.BufferAttribute(wp,3));if(g.index)tg.setIndex(g.index);tg.computeVertexNormals();
   const mp=o.material.map,UV=g.attributes.uv;if(mp&&UV&&mp.image){const tp=texPix(mp);mp.updateMatrix();const e=mp.matrix.elements;
    for(let i=0;i<n;i++){const a=UV.getX(i),b=UV.getY(i),t=tp(e[0]*a+e[3]*b+e[6],e[1]*a+e[4]*b+e[7]);if(hairLike(t)){hair[i]=1;hs[0]+=t[0];hs[1]+=t[1];hs[2]+=t[2];hs[3]++}}}
-  o.userData.bk={wp,pj,hair,N:tg.attributes.normal,out:new Float32Array(n*4),n};g.setAttribute('aPJ',new THREE.BufferAttribute(o.userData.bk.out,4))}
- const pass=final=>{depth();for(const o of meshes){const {wp,pj,hair,N,out,n}=o.userData.bk,body=o.material.name!=='headm';
+  o.userData.bk={wp,pj,hair,N:tg.attributes.normal,out:new Float32Array(n*4),n,visA:new Float32Array(n)};g.setAttribute('aPJ',new THREE.BufferAttribute(o.userData.bk.out,4))}
+ const pass=final=>{depth();for(const o of meshes){const {wp,pj,hair,N,out,n,visA}=o.userData.bk,body=o.material.name!=='headm';
   for(let i=0;i<n;i++){const x=pj[i*3],y=pj[i*3+1],z=pj[i*3+2];out[i*4]=x*u.x+u.z;out[i*4+1]=y*u.y+u.w;out[i*4+2]=0;if(out[i*4+3]>.5){out[i*4+2]=1;continue}
    if(x<=0||x>=1||y<=0||y>=1)continue;const X=Math.min(W-1,x*W|0),Y=Math.min(H-1,y*H|0);
    let zb=1;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=X+dx,yy=Y+dy;if(xx>=0&&xx<W&&yy>=0&&yy<H)zb=Math.min(zb,zat(xx,yy))}
    const vis=1-THREE.MathUtils.smoothstep(z-zb,BK.z0,BK.z1);
    v.set(fitPos.x-wp[i*3],fitPos.y-wp[i*3+1],fitPos.z-wp[i*3+2]).normalize();const f=Math.abs(v.x*N.getX(i)+v.y*N.getY(i)+v.z*N.getZ(i));
-   const a=art(out[i*4],1-out[i*4+1]);
+   const a=art(out[i*4],1-out[i*4+1]);visA[i]=vis;
    // 模型上是頭髮、但原圖那個位置畫的不是頭髮（是衣服或皮膚）＝ 2D 沒有的多餘髮絲 → 藏起來，後面的身體才貼得到原圖
    let hf=0;if(body){const U=out[i*4],V=1-out[i*4+1];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(hairLike(art(U+dx*.006,V+dy*.004)))hf++;hf/=25}
    if(!final&&body&&hair[i]&&wp[i*3+2]>BK.zf&&Math.abs(wp[i*3])<BK.cx&&wp[i*3+1]>BK.cy0&&wp[i*3+1]<BK.cy1&&hf<.8){out[i*4+3]=1;out[i*4+2]=1;nx++;continue}   // 領口一帶的髮絲尖（原圖沒有）
@@ -128,10 +128,103 @@ const bakeArt=m=>{const W=1024,H=Math.round(W/cam.aspect),M=PJ.uPJM.value,u=PJ.u
    if(final&&w>.5){nb++;if(hair[i]&&hairLike(a)){as[0]+=a[0];as[1]+=a[1];as[2]+=a[2];as[3]++}}}
   o.geometry.attributes.aPJ.needsUpdate=true}};
  pass(false);pass(true);
+ if(!Q.has('noshell')){const hid=[];m0.traverse(o=>{if(o.isMesh&&o.material.name==='staffm'&&o.visible){o.visible=false;hid.push(o)}});depth();hid.forEach(o=>o.visible=true);buildShell(meshes,zat,W,H,art);if(F)F.st.chest=true}
  if(hs[3]&&as[3]){const k=i=>Math.pow((as[i]/as[3])/(hs[i]/hs[3]),2.2);PJ.uPJH.value.set(k(0),k(1),k(2))}
  rt.dispose();console.log('bake',nb,'extra',nx,PJ.uPJH.value.toArray().map(x=>x.toFixed(2)).join(','));PJ.uPJB.value=1;BAKE=true};
+// 「外殼」：把 2D 原圖做成一張有深度的網格（深度取自對好構圖的 3D 模型、平滑過），骨架權重抄附近的模型頂點 → 畫面就是原圖本身、乾淨不破，又會跟著骨架動、傾斜時有立體感。
+// 3D 模型留在後面當襯底（手臂移開露出的地方、原圖沒畫到的下半身）。
+let shell=null,handOv=null,m0=null;
+const buildShell=(meshes,zat,W,H,art)=>{const u=PJ.uPJS.value,Mi=PJ.uPJM.value.clone().invert(),GW=SH.gw,GH=Math.round(GW/cam.aspect),NX=GW+1,NY=GH+1,N=NX*NY;
+ const body=meshes.find(o=>o.isSkinnedMesh&&o.material.name!=='headm'),sk=body.skeleton;sk.update();
+ const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(fitQ),t=new THREE.Vector4(),P=new THREE.Vector3();
+ const unp=(x,y,z)=>{t.set(x*2-1,y*2-1,z*2-1,1).applyMatrix4(Mi);return P.set(t.x/t.w,t.y/t.w,t.z/t.w)};
+ const al=new Float32Array(N),d=new Float32Array(N).fill(-1),src=new Int32Array(N).fill(-1),sz=new Float32Array(N).fill(9);
+ for(let gy=0;gy<NY;gy++)for(let gx=0;gx<NX;gx++){const i=gy*NX+gx,x=gx/GW,y=gy/GH;let a=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)a=Math.max(a,art((x+dx*.6/GW)*u.x+u.z,1-((y+dy*.6/GH)*u.y+u.w))[3]);al[i]=a;
+  const X=Math.min(W-1,Math.max(0,Math.round(x*(W-1)))),Y=Math.min(H-1,Math.max(0,Math.round(y*(H-1)))),z=zat(X,Y);
+  if(z<.999999){unp(x,y,z);d[i]=P.sub(fitPos).dot(fwd)}}
+ // 每格找一個「看得到的模型頂點」當骨架權重來源
+ meshes.forEach((o,k)=>{if(!o.isSkinnedMesh)return;const {pj,out,n,visA}=o.userData.bk;for(let i=0;i<n;i++){if(out[i*4+3]>.5||visA[i]<.5)continue;const x=pj[i*3],y=pj[i*3+1];if(x<0||x>1||y<0||y>1)continue;
+  const c=Math.round(y*GH)*NX+Math.round(x*GW);if(pj[i*3+2]<sz[c]){sz[c]=pj[i*3+2];src[c]=k*1000000+i}}});
+ // 沒有模型的地方（原圖比模型多出來的頭髮、邊緣）：從最近的格子補深度和來源
+ const fill=(arr,empty)=>{let q=[];for(let i=0;i<N;i++)if(arr[i]!==empty)q.push(i);let h=0;while(h<q.length){const i=q[h++],x=i%NX,y=(i/NX)|0;
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=NX||yy>=NY)continue;const j=yy*NX+xx;if(arr[j]===empty){arr[j]=arr[i];q.push(j)}}}};
+ fill(d,-1);fill(src,-1);
+ // 深度平滑（不跨過前後落差大的邊界），把模型表面的小凹凸、髮絲抹平
+ for(let it=0;it<SH.sm;it++){const o=d.slice();for(let y=1;y<NY-1;y++)for(let x=1;x<NX-1;x++){const i=y*NX+x;let a=0,w=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const v=o[i+dy*NX+dx];if(Math.abs(v-o[i])<SH.edge){a+=v;w++}}d[i]=a/w}}
+ // 再整體抹平並把前後起伏壓扁（立體感留一半）：傾斜時不會拉出階梯和橡皮膜
+ {for(let it=0;it<SH.sm2;it++){const o=d.slice();for(let y=1;y<NY-1;y++)for(let x=1;x<NX-1;x++){const i=y*NX+x;d[i]=(o[i]*4+o[i-1]+o[i+1]+o[i-NX]+o[i+NX])/8}}
+  let a=0,w=0;for(let i=0;i<N;i++)if(al[i]>.5){a+=d[i];w++}const mean=a/Math.max(1,w);for(let i=0;i<N;i++)d[i]=mean+(d[i]-mean)*SH.flat
+   // 坡度上限：相鄰格的前後落差不超過 SH.slope×格寬（近的優先），傾斜時就不會有前面蓋住後面的鋸齒邊
+   const cw=2*mean*Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*cam.aspect/GW,k1=SH.slope*cw,k2=k1*1.4142;
+   for(let it=0;it<4;it++){for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){const i=y*NX+x;let v=d[i];if(x>0)v=Math.min(v,d[i-1]+k1);if(y>0){v=Math.min(v,d[i-NX]+k1);if(x>0)v=Math.min(v,d[i-NX-1]+k2);if(x<GW)v=Math.min(v,d[i-NX+1]+k2)}d[i]=v}
+    for(let y=NY-1;y>=0;y--)for(let x=NX-1;x>=0;x--){const i=y*NX+x;let v=d[i];if(x<GW)v=Math.min(v,d[i+1]+k1);if(y<GH){v=Math.min(v,d[i+NX]+k1);if(x<GW)v=Math.min(v,d[i+NX+1]+k2);if(x>0)v=Math.min(v,d[i+NX-1]+k2)}d[i]=v}}
+   for(let it=0;it<SH.sm3;it++){const o=d.slice();for(let y=1;y<NY-1;y++)for(let x=1;x<NX-1;x++){const i=y*NX+x;d[i]=(o[i]*4+o[i-1]+o[i+1]+o[i-NX]+o[i+NX])/8}}}   // 坡度上限留下的折線再抹圓
+ // 反推「綁定姿勢」座標：世界座標 = Σw·(骨頭矩陣×逆綁定) × bindMatrix × pos
+ const bIdx=new Map();sk.bones.forEach((b,i)=>bIdx.set(b,i));const head=sk.bones.findIndex(b=>/Head$/.test(b.name));
+ const m4=new THREE.Matrix4(),acc=new THREE.Matrix4(),bmi=body.bindMatrix.clone().invert(),NB=sk.bones.length;
+ // 每格的骨頭權重：先取來源頂點的權重，再在格子上抹開（相鄰格的權重連續 → 動起來是整張圖柔軟地變形，不會在手臂／頭髮／身體交界撕開）
+ // 外殼用的骨頭先併成少數幾根（手指→手掌、頭髮→頭、裙擺→臀、袖子→上臂、小腿腳→大腿、武器→左手）：
+ // 每個頂點只能吃 4 根骨頭，骨頭太多時相鄰頂點取到的 4 根不一樣，動起來邊緣會變鋸齒
+ const fi=n=>sk.bones.findIndex(x=>x.name.endsWith(n)),lhand=fi('LeftHand');
+ const remap=sk.bones.map((b,i)=>{const n=b.name;let m;
+  if(m=/(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)/.exec(n))return fi(m[1]+'Hand');
+  if(/^hair_|HeadTop_End/.test(n))return fi('Head');if(/^skirt_/.test(n))return fi('Hips');
+  if(m=/^sleeve_(l|r)/.exec(n))return fi((m[1]==='l'?'Left':'Right')+'Arm');
+  if(m=/(Left|Right)(Leg|Foot|Toe)/.exec(n))return fi(m[1]+'UpLeg');return i});
+ let WT=new Float32Array(N*NB);
+ for(let c=0;c<N;c++){const id=src[c],o=meshes[(id/1000000)|0],i=id%1000000,g=o.geometry,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight;
+  for(let k=0;k<4;k++){const w=SW.getComponent(i,k);if(!w)continue;let bi=bIdx.get(o.skeleton.bones[SI.getComponent(i,k)]);if(bi==null)bi=lhand;bi=remap[bi];WT[c*NB+bi]+=w}}
+ {const R=SH.wr,o=new Float32Array(WT.length),box=(a,b,n,st,cnt)=>{   // 一條線上的方框模糊（邊緣夾住）
+   for(let b0=0;b0<NB;b0++)for(let l=0;l<cnt;l++){const base=l*(st===1?NX:1)*NB+b0,stp=st*NB;let sum=0;for(let k=-R;k<=R;k++)sum+=a[base+Math.min(n-1,Math.max(0,k))*stp];
+    for(let k=0;k<n;k++){b[base+k*stp]=sum/(2*R+1);sum+=a[base+Math.min(n-1,k+R+1)*stp]-a[base+Math.max(0,k-R)*stp]}}};
+  for(let it=0;it<SH.wsm;it++){box(WT,o,NX,1,NY);box(o,WT,NY,NX,NX)}}
+ const mats=sk.bones.map(b=>b.matrixWorld.clone());   // 外殼自己的綁定姿勢＝烘焙當下的姿勢（頂點直接存世界座標，之後只吃骨頭「相對烘焙時」的變化；用原本 T-pose 的逆綁定會把手臂和頭的矩陣混在一起，反推時誤差被放大成碎片）
+ const skin=c=>{const idx=[0,0,0,0,0,0,0,0],wt=[0,0,0,0,0,0,0,0];for(let b=0;b<NB;b++){const w=WT[c*NB+b];if(w<=wt[7])continue;let k=7;while(k>0&&wt[k-1]<w){wt[k]=wt[k-1];idx[k]=idx[k-1];k--}wt[k]=w;idx[k]=b}
+  let tw=0;for(let k=0;k<8;k++)tw+=wt[k];if(tw<=0){idx[0]=head;wt[0]=1;tw=1}for(let k=0;k<8;k++)wt[k]/=tw;return {idx,wt}};   // 每個頂點 8 根骨頭（three 內建只有 4 根，另外 4 根在外殼的 shader 裡自己加）
+ const pos=[],uv=[],si=[],sw=[];const ray=new THREE.Vector3();
+ const VP=new Float32Array(N*3),VI=new Uint16Array(N*8),VW=new Float32Array(N*8);for(let i=0;i<N;i++){const x=(i%NX)/GW,y=((i/NX)|0)/GH;unp(x,y,.5);ray.copy(P).sub(fitPos);P.copy(fitPos).addScaledVector(ray,d[i]/ray.dot(fwd));const c=skin(i);VP.set([P.x,P.y,P.z],i*3);VI.set(c.idx,i*8);VW.set(c.wt,i*8)}
+ WT=null;const si2=[],sw2=[];const put=i=>{const x=(i%NX)/GW,y=((i/NX)|0)/GH;pos.push(VP[i*3],VP[i*3+1],VP[i*3+2]);uv.push(x*u.x+u.z,y*u.y+u.w);const o=i*8;si.push(VI[o],VI[o+1],VI[o+2],VI[o+3]);sw.push(VW[o],VW[o+1],VW[o+2],VW[o+3]);si2.push(VI[o+4],VI[o+5],VI[o+6],VI[o+7]);sw2.push(VW[o+4],VW[o+5],VW[o+6],VW[o+7])};
+ const tri=(a,b,c)=>{if(al[a]<.02&&al[b]<.02&&al[c]<.02)return;put(a);put(b);put(c)};
+ for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*NX+x;tri(i,i+1,i+NX+1);tri(i,i+NX+1,i+NX)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));g.setAttribute('skinIndex2',new THREE.Float32BufferAttribute(si2,4));g.setAttribute('skinWeight2',new THREE.Float32BufferAttribute(sw2,4));
+ const mt=new THREE.MeshBasicMaterial({map:PJ.uPJT.value,transparent:true,alphaTest:.03,side:THREE.DoubleSide,toneMapped:false});
+ mt.onBeforeCompile=sh=>{sh.uniforms.uSHL=SHU.uSHL;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uSHL;attribute vec4 skinIndex2;attribute vec4 skinWeight2;').replace('#include <skinning_vertex>','#include <skinning_vertex>\n{vec4 v8=vec4(position,1.);transformed+=(getBoneMatrix(skinIndex2.x)*v8).xyz*skinWeight2.x+(getBoneMatrix(skinIndex2.y)*v8).xyz*skinWeight2.y+(getBoneMatrix(skinIndex2.z)*v8).xyz*skinWeight2.z+(getBoneMatrix(skinIndex2.w)*v8).xyz*skinWeight2.w;}\ntransformed=mix(position,transformed,uSHL*'+SH.amp.toFixed(3)+');');   // uSHL 0＝停在烘焙當下的姿勢（和 2D 卡一模一樣），1＝跟著骨架動
+   sh.uniforms.uPLid=PJ.uPLid;sh.uniforms.uSHB=SHU.uSHB;sh.uniforms.uSHS=PJ.uPJS;
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPLid;uniform float uSHL;uniform vec2 uSHB;uniform vec4 uSHS;')
+   .replace('#include <map_fragment>',`#include <map_fragment>
+   {vec3 a=diffuseColor.rgb;float lid=uPLid*uSHL*${SH.blink?'1.':'0.'};   // 外殼只眨眼（anim3d blinkOnly）：半閉、長時間閉眼的表情不做，手繪眼皮和原圖畫風接不上
+     if(lid>.01){for(int k=0;k<2;k++){vec4 E=k==0?vec4(.2905,.804,.034,.0123):vec4(.4246,.8048,.028,.0123);vec2 dd=(vMapUv-E.xy)/E.zw;
+      if(abs(dd.x)<1.6&&abs(dd.y)<2.4){float sq=sqrt(max(0.,1.-dd.x*dd.x/2.1));float top=1.25*sq+.25,bot=-1.*sq-.05;float edge=mix(top,bot,lid);
+       float sd=smoothstep(1.5,1.2,abs(dd.x))*(k==1?smoothstep(-1.,-.72,dd.x):1.);   // 右眼內側被瀏海蓋住的那一段不動
+       vec3 o=diffuseColor.rgb;float hr=step(o.r+.1,o.b)*step(o.r+.04,o.g);   // 蓋在眼睛上的淡藍髮絲不要被眼皮蓋掉
+       float cov=smoothstep(edge-.15,edge+.15,dd.y)*(1.-smoothstep(top-.05,top+.25,dd.y))*sd*(1.-hr);
+       vec3 skin=texture2D(map,vec2(E.x+dd.x*.45*E.z,E.y-2.4*E.w)).rgb;a=mix(a,skin,cov);   // 眼皮顏色取眼睛正下方的臉頰
+       float th=mix(.06,.17,smoothstep(1.25,.2,abs(dd.x)));float ln=(1.-smoothstep(th,th+.1,abs(dd.y-edge)))*smoothstep(1.3,1.,abs(dd.x))*(k==1?smoothstep(-1.,-.72,dd.x):1.)*smoothstep(.02,.2,lid)*(1.-hr);a=mix(a,vec3(.07,.04,.08),ln);}}}
+     diffuseColor.rgb=a;vec2 cc=(vMapUv-uSHS.zw)/uSHS.xy;diffuseColor.a*=smoothstep(uSHB.x,uSHB.y,vMapUv.y)*smoothstep(0.,.008,cc.x)*smoothstep(0.,.008,1.-cc.x)*smoothstep(0.,.006,1.-cc.y);}`)};
+ PJ.uSHK.value=u.w+u.y*(SH.b1+.01);   // 外殼蓋住的範圍（卡面底部以上）襯底模型整個不畫：只留原圖沒畫到的下半身
+ SHU.uSHB.value.set(u.w+u.y*SH.b0,u.w+u.y*SH.b1);
+ if(shell){shell.parent.remove(shell);shell.geometry.dispose()}
+ shell=new THREE.SkinnedMesh(g,mt);shell.frustumCulled=false;shell.renderOrder=3;s.add(shell);shell.updateMatrixWorld(true);shell.bind(new THREE.Skeleton(sk.bones,mats.map(m=>m.clone().invert())),new THREE.Matrix4());
+ shell.onBeforeRender=rr=>rr.clearDepth();{const fg=document.querySelector('.fog3d');if(fg)fg.style.display='none';const fb=document.querySelector('[data-z="0"]');if(fb){fb.style.display='none';if(zoomTo<.3){zoomTo=.66;document.querySelectorAll('[data-z]').forEach(x=>x.classList.toggle('on',x.dataset.z==='0.66'))}}}{const fb=['Hips','Spine2','Head'].map(n=>sk.bones.findIndex(b=>b.name.endsWith(n))),h0=new THREE.Vector3();fb.forEach(i=>h0.add(new THREE.Vector3().setFromMatrixPosition(sk.bones[i].matrixWorld)));h0.multiplyScalar(1/fb.length);shell.userData.fbx={fb,h0}}
+ shell.userData.g={fb:shell.userData.fbx.fb,hip0:shell.userData.fbx.h0,mats,sk,VI,VW,NX,GW,GH,names:sk.bones.map(b=>b.name)};window.__shell=shell;   // 外殼一律畫在襯底模型前面（襯底只在手臂移開、傾斜看到側邊時露出來）
+ // 右手掌和原圖沒畫到的前臂：另外再畫一次在外殼前面（揮手時手要在身體前面）
+ if(SH.hand){const g2=body.geometry,n=g2.attributes.position.count,ov=new Float32Array(n),bk=body.userData.bk,SI=g2.attributes.skinIndex,SW=g2.attributes.skinWeight;
+  for(let i=0;i<n;i++){let aw=0;for(let k=0;k<4;k++)if(/Right(ForeArm|Hand)/.test(sk.bones[SI.getComponent(i,k)].name))aw+=SW.getComponent(i,k);
+   const x=bk.pj[i*3],y=bk.pj[i*3+1],inside=x>0&&x<1&&y>SH.b1&&y<1&&art(x*u.x+u.z,1-(y*u.y+u.w))[3]>.5;ov[i]=aw>.5&&!inside?1:0}
+  g2.setAttribute('aOV',new THREE.BufferAttribute(ov,1));
+  const om=new THREE.MeshBasicMaterial({map:body.material.map,side:THREE.DoubleSide,transparent:true});
+  om.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aOV;varying float vOV;').replace('#include <begin_vertex>','#include <begin_vertex>\nvOV=aOV;');
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vOV;').replace('#include <map_fragment>','if(vOV<.5)discard;\n#include <map_fragment>')};
+  if(handOv)handOv.parent.remove(handOv);handOv=new THREE.SkinnedMesh(g2,om);handOv.frustumCulled=false;handOv.renderOrder=4;body.parent.add(handOv);handOv.position.copy(body.position);handOv.quaternion.copy(body.quaternion);handOv.scale.copy(body.scale);handOv.updateMatrixWorld(true);handOv.bind(sk,body.bindMatrix)}
+ body.parent.parent&&m0.traverse(o=>{if(o.isMesh&&o.material.name==='staffm')o.material.visible=false});
+ console.log('shell tris',pos.length/9)};
+// 外殼模式的彈簧骨：只在原位附近小幅擺動（不受重力下垂、不做碰撞），2D 圖才不會被甩碎
+const SHK=(o=>{for(const k of ['hair_b','hair_l','hair_r','skirt_f','skirt_b','sleeve_l','sleeve_r'])o[k]={T:k[0]=='h'?1.5:1.2,z:.5,rest:1,grav:0,max:k[0]=='h'?.05:.04,r:0,wind:.04};return o})({});
+const SH=Object.assign({armsep:false,hand:false,gw:176,sm2:14,flat:.33,slope:.6,wsm:3,wr:9,sm3:8,amp:.65,sm:3,edge:.035,b0:.0,b1:.012,po:2500,blink:false,follow:1},window.__sh||{}),SHU={uSHL:{value:1},uSHB:{value:new THREE.Vector2(0,.07)}};
 let texPixArt=null;
-const BK=Object.assign({z0:.00012,z1:.0003,f0:.08,f1:.3,b0:.0,b1:.07,h0:.25,h1:.6,zf:.0,cx:.13,cy0:.70,cy1:.88},window.__bk||{});
+const BK=Object.assign({z0:.00012,z1:.0003,f0:.08,f1:.3,b0:.0,b1:.035,h0:.25,h1:.6,zf:.0,cx:.13,cy0:.70,cy1:.88},window.__bk||{});
 let J=null,F=null,eyeL=null;const Q=new URLSearchParams(location.search);
 const CHEST={b:[{c:[-0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09},{c:[0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09}],max:0.03,k:225,damp:3.7,soft:0.9};
 // Tripo 新流程（T-pose、Smart Mesh 四邊面、頭另外建模、Mixamo 骨架、動作庫動捕、Blender 加頭髮／裙擺骨鏈與長杖）
@@ -148,7 +241,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
  const NB=Q.has('nobake');
  if(!NB&&!window.__p2b)window.__p2b={RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]};
- F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.15,leg:1.22,cdn:.04,cx:-.045},p2t:{LeftShoulder:[.035,0,0],RightShoulder:[-.035,0,0]},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ F=createAnim(m,g.animations,{blinkOnly:!NB&&!Q.has('noshell'),kind:(!NB&&!Q.has('noshell'))?SHK:undefined,noArm:!NB&&!Q.has('noshell'),gest:(!NB&&!Q.has('noshell'))?['gaze','tilt','look','shy','closer','hip']:undefined,camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.15,leg:1.22,cdn:.04,cx:-.045},p2t:{LeftShoulder:[.035,0,0],RightShoulder:[-.035,0,0]},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
  if(face)PJ.uPLid=face.uLid;window.__pj=PJ;
  m.traverse(o=>{if(o.isMesh)projPatch(o.material,PJ)});
@@ -231,29 +324,33 @@ card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
 // 3D 一開始要跟 2D 卡同構圖（Jay 2026-12-12）：用「兩眼中間」和「骨盆中心」兩個點，解出鏡頭的距離、位置和傾斜，讓這兩點落在 2D 圖上同樣的位置
 const FIT=Object.assign({a:[.35,.20],b:[.62,.75]},Q.has('fitp')?JSON.parse(Q.get('fitp')):{});
 const fitPos=new THREE.Vector3(),fitQ=new THREE.Quaternion();let fitW=0,fitOK=false;
-const fitCam=()=>{if(!F||!eyeL)return;const hb=F.bones.mixamorigHead,hp=F.bones.mixamorigHips;if(!hb||!hp)return;
+const fitCam=()=>{if(BAKE||!F||!eyeL)return;   // 烘好之後鏡頭和投影都固定，不再跟著頭動
+ const hb=F.bones.mixamorigHead,hp=F.bones.mixamorigHips;if(!hb||!hp)return;
  const A=hb.localToWorld(eyeL.clone()),B=hp.getWorldPosition(new THREE.Vector3()),t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),as=cam.aspect;
  const ax=(2*FIT.a[0]-1)*as*t,ay=(1-2*FIT.a[1])*t,bx=(2*FIT.b[0]-1)*as*t,by=(1-2*FIT.b[1])*t;
  const dx=bx-ax,dy=by-ay,wx=B.x-A.x,wy=B.y-A.y,D=Math.hypot(wx,wy)/Math.hypot(dx,dy),th=Math.atan2(wy,wx)-Math.atan2(dy,dx);
  const R=new THREE.Vector3(Math.cos(th),Math.sin(th),0),U=new THREE.Vector3(-Math.sin(th),Math.cos(th),0);
  fitPos.copy(A).addScaledVector(R,-ax*D).addScaledVector(U,-ay*D);fitPos.z=(A.z+B.z)/2+D;
- fitQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R,U,new THREE.Vector3(0,0,1)));fitOK=true;fitPiv.copy(A).add(B).multiplyScalar(.5);
+ fitQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R,U,new THREE.Vector3(0,0,1)));fitOK=true;fitA.copy(A);fitPiv.copy(A).add(B).multiplyScalar(.5);
  // 投影矩陣（凍結在對好構圖的鏡頭）＋背板放在模型後面、剛好填滿畫面
  const cm=new THREE.Matrix4().compose(fitPos,fitQ,new THREE.Vector3(1,1,1));PJ.uPJM.value.copy(cam.projectionMatrix).multiply(cm.clone().invert());
  const ia=832/1216;if(as>=ia)PJ.uPJS.value.set(1,ia/as,0,1-ia/as);else PJ.uPJS.value.set(as/ia,1,(1-as/ia)/2,0);
  const L=D+1.4,h=2*L*t;bdrop.position.copy(fitPos).add(new THREE.Vector3(0,0,-L));bdrop.quaternion.copy(fitQ);bdrop.scale.set(h*as,h,1);
  {const u=PJ.uPJS.value,g=bdrop.geometry.attributes.uv;g.setXY(0,u.z,u.w+u.y);g.setXY(1,u.z+u.x,u.w+u.y);g.setXY(2,u.z,u.w);g.setXY(3,u.z+u.x,u.w);g.needsUpdate=true}};
-const fitPiv=new THREE.Vector3();
+const fitPiv=new THREE.Vector3();const fitA=new THREE.Vector3();
 const tf=document.getElementById('tf');let tfT=-1,tfKick=false;const TFD=1.04,TFE=3.6;const sm=x=>x*x*(3-2*x);
 const ez=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3),cl=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
 const tfSet=t=>{const st=tf.style,c=cl(t,0,1.0);
- st.setProperty('--ry',(Math.sin(c*Math.PI*2)*9*(1-c*.4)).toFixed(2)+'deg');st.setProperty('--s',(1+.035*c).toFixed(4));st.setProperty('--b',(1+.45*c*c).toFixed(3));
+ st.setProperty('--ry',(Math.sin(c*Math.PI*2)*9*(1-c*.4)).toFixed(2)+'deg');{const h=Math.sin(c*Math.PI);st.setProperty('--s',(1+.03*h).toFixed(4));st.setProperty('--b',(1+.3*h*h).toFixed(3))}   // 晃完亮度、大小都回到原樣，換成 3D 的那一格才會完全一樣
  st.setProperty('--so',(t>.1&&t<1.0?1:0));st.setProperty('--sw',(120-140*cl(t,.1,.95)).toFixed(1));
  st.setProperty('--ro','0');st.setProperty('--fo','0')};
-let tfOrb=0;const _oq=new THREE.Quaternion(),_oy=new THREE.Vector3(0,1,0);
-const tfStart=()=>{tf.classList.remove('off');tfT=0;tfOrb=0;PJ.uPJ.value=1;bdrop.visible=true;bdrop.material.opacity=1;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
+let tfOrb=0,fitZ=0;const _hp=new THREE.Vector3(),_hq=new THREE.Vector3();const _oq=new THREE.Quaternion(),_oy=new THREE.Vector3(0,1,0),_ox=new THREE.Vector3(),_fp=new THREE.Vector3(),_fq=new THREE.Quaternion();
+const tfStart=()=>{fitZ=0;SHU.uSHL.value=0;tf.classList.remove('off');tfT=0;tfOrb=0;PJ.uPJ.value=1;bdrop.visible=true;bdrop.material.opacity=1;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
 const tfStep=dt=>{if(Q.has('fit')){fitCam();fitW=1;tf.classList.remove('off');tf.style.opacity=Q.get('fit')||.5;return}
- if(tfT<0){fitW=0;return}tfT+=dt;tfSet(tfT);if(tfT<1.0)fitCam();fitW=1-sm(cl(tfT,2.2,TFE));PJ.uPJ.value=1-sm(cl(tfT,1.8,2.6));bdrop.material.opacity=1-sm(cl(tfT,1.0,1.6));bdrop.visible=bdrop.material.opacity>.002;tfOrb=sm(cl(tfT,1.5,2.3));   // 洞開完之前 3D 維持 2D 的構圖，之後才慢慢滑回平常的鏡頭
+ SHU.uSHL.value=tfT<0?1:sm(cl(tfT,1.04,1.7));
+ fitZ=(tfT>=0&&tfT<1.05)?0:fitZ+(1-fitZ)*(1-Math.exp(-dt*2.2));
+ if(tfT<0){fitW=0;return}tfT+=dt;tfSet(tfT);if(tfT<1.0)fitCam();if(BAKE){PJ.uPJ.value=0;bdrop.visible=false;tfOrb=Math.sin(Math.PI*sm(cl(tfT,1.05,2.9)));if(tfT>=3.0){tfT=-1;tfOrb=0;tf.classList.add('off');if(F){F.st.auto=true;F.push(new THREE.Vector3(.02,.03,.06));setTimeout(()=>F.gesture('gaze'),500)}}else if(tfT>=TFD)tf.classList.add('off');return}
+ fitW=1-sm(cl(tfT,2.2,TFE));PJ.uPJ.value=1-sm(cl(tfT,1.8,2.6));bdrop.material.opacity=1-sm(cl(tfT,1.0,1.6));bdrop.visible=bdrop.material.opacity>.002;tfOrb=sm(cl(tfT,1.5,2.3));   // 洞開完之前 3D 維持 2D 的構圖，之後才慢慢滑回平常的鏡頭
 
  if(!tfKick&&tfT>=2.4){tfKick=true;if(F){F.push(new THREE.Vector3(.02,.03,.06));}if(J&&J.shake)J.shake()}
  if(tfT>=TFD)tf.classList.add('off');
@@ -263,7 +360,16 @@ window.__z=v=>{zoomTo=v};window.__c3d={get F(){return F},get J(){return J},want,
 const clock=new THREE.Clock();
 const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);
  const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;
- zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=BAKE?1:fitW;if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);
+ zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=BAKE?1:fitW;
+ if(BAKE&&fitOK){   // 卡面視角＝2D 卡的構圖；傾斜就繞著身體中心轉；全身／特寫時滑到一般鏡頭
+  const SHL=!!shell,zk=Math.min(1,Math.max(0,(zoom-.66)/.34)),cw=SHL?1:1-Math.min(1,Math.abs(zoom-.66)/.3),yw=THREE.MathUtils.degToRad(tilt.x)+.2*tfOrb,pt=THREE.MathUtils.degToRad(tilt.y);
+  _fp.copy(fitPos).sub(fitPiv);_fq.copy(fitQ);_oq.setFromAxisAngle(_ox.set(1,0,0).applyQuaternion(fitQ),-pt);_fp.applyQuaternion(_oq);_fq.premultiply(_oq);_oq.setFromAxisAngle(_oy,yw);_fp.applyQuaternion(_oq);_fq.premultiply(_oq);
+  if(SHL&&m0)m0.visible=false;   // 卡面視角只畫 2D 外殼（襯底的 3D 下半身只在全身／特寫才需要，否則卡面左下角會露出 3D 的手）
+  _fp.multiplyScalar(1-.05*tfOrb-(.07+.1*Math.min(1,Math.max(Math.abs(tilt.x)/MAXAZ,Math.abs(tilt.y)/MAXEL)))*fitZ-.12*ln).add(fitPiv);   // 2D 換成 3D 之後鏡頭往前推一點：傾斜、擺頭時原圖的裁切邊不會進到畫面裡
+  if(SHL){const g=shell.userData.g;_hp.set(0,0,0);for(const i of g.fb)_hp.add(_hq.setFromMatrixPosition(g.sk.bones[i].matrixWorld));_hp.multiplyScalar(1/g.fb.length).sub(g.hip0).multiplyScalar(SH.amp*SH.follow*SHU.uSHL.value);_fp.add(_hp)}   // 身體左右晃時鏡頭跟著移（原圖的裁切邊才不會晃進畫面）
+  if(SHL)_fp.lerp(fitA,.4*zk*zk*(3-2*zk));   // 特寫＝朝臉推近（外殼模式沒有 3D 下半身，不提供全身視角）
+  cam.position.lerp(_fp,cw);cam.quaternion.slerp(_fq,cw);cam.updateMatrixWorld()}
+ else if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);
   if(tfOrb>0){const a=(.16+want.x*.004)*tfOrb*fitW;_oq.setFromAxisAngle(_oy,a);cam.position.sub(fitPiv).applyQuaternion(_oq).multiplyScalar(1-.06*tfOrb*fitW).add(fitPiv);cam.quaternion.premultiply(_oq)}   // 還穿著 2D 原圖時先轉一點角度，看得出它是立體的
   cam.updateMatrixWorld()}   // 全身／半身；轉場時從 2D 構圖滑回來
  // 卡面閃光、粒子視差跟著同一個角度走

@@ -26,7 +26,7 @@ export function createAnim(root,clips,O={}){
   const c=Array.isArray(S.chest)?S.chest:[S.chest,S.chest,S.chest];for(const n of ['breast_l','breast_r']){const b=bones[n];if(b)b.scale.set(L(c[0]),L(c[1]),L(c[2]))}
   const pt=window.__p2t||O.p2t||{};for(const n in pt){const b=B(n)||bones[n],v=pt[n];if(b){b.position.x+=v[0]*w;b.position.y+=v[1]*w;b.position.z+=v[2]*w}}   // 只給 MOD 清單裡的骨頭用（每格會先還原位置）
   const pb=window.__p2b||O.p2b||{};for(const n in pb){const b=B(n)||bones[n],v=pb[n];if(b)b.scale.set(L(v[0]),L(v[1]),L(v[2]))}
-  for(const j of brs){j.b.position.copy(j.rest);j.b.position.y-=(S.cdn||0)*w;j.b.position.x+=(Math.sign(j.rest.x)*(S.cout||0)+(S.cx||0))*w}};
+  for(const j of brs){if(!j.off)j.off=V();j.off.set((Math.sign(j.rest.x)*(S.cout||0)+(S.cx||0))*w,-(S.cdn||0)*w,0);j.b.position.copy(j.rest).add(j.off)}};
  const RFA0=B('RightForeArm')?B('RightForeArm').quaternion.clone():null;const RHINGE=new THREE.Vector3(0,1,0);let RHSGN=1;
  if(RFA0){const fa=B('RightForeArm'),ha=B('RightHand');fa.updateWorldMatrix(true,true);const wq=fa.getWorldQuaternion(new THREE.Quaternion());RHINGE.set(0,1,0).applyQuaternion(wq.clone().invert()).normalize();
   const z0=ha.getWorldPosition(new THREE.Vector3()).z;fa.quaternion.copy(RFA0).multiply(new THREE.Quaternion().setFromAxisAngle(RHINGE,.3));fa.updateWorldMatrix(false,true);RHSGN=ha.getWorldPosition(new THREE.Vector3()).z>z0?1:-1;fa.quaternion.copy(RFA0);fa.updateWorldMatrix(false,true)}
@@ -143,18 +143,18 @@ export function createAnim(root,clips,O={}){
  const BR=Object.assign({k:170,damp:5.2,max:.03,grav:.0},O.breast||{});
  const brs=['breast_l','breast_r'].map(n=>bones[n]).filter(Boolean).map(b=>({b,rest:b.position.clone(),x:V(),v:V(),init:false}));
  const bt=V(),bo=V(),bq=Qn(),bimp=V();
- const breast=dt=>{for(const j of brs){const b=j.b;b.position.copy(j.rest);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix);
+ const breast=dt=>{const JS=O.jiggle&&O.jiggle.S;for(const j of brs){const b=j.b;if(!j.off)j.off=V();b.position.copy(j.rest).add(j.off);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix);
    bt.setFromMatrixPosition(b.matrixWorld);const s=V().setFromMatrixScale(b.parent.matrixWorld).y;
    if(!j.init||j.x.distanceTo(bt)>.25*s){j.x.copy(bt);j.v.set(0,0,0);j.init=true}
    j.v.addScaledVector(bimp,s);
-   for(let i=0;i<2;i++){const h=dt/2;j.v.addScaledVector(bo.subVectors(bt,j.x),BR.k*h).multiplyScalar(Math.exp(-BR.damp*h));j.x.addScaledVector(j.v,h)}
-   bo.subVectors(j.x,bt);const m=BR.max*s;if(bo.length()>m){bo.setLength(m);j.x.copy(bt).add(bo)}
-   b.parent.getWorldQuaternion(bq);bo.applyQuaternion(bq.invert()).divideScalar(s);b.position.copy(j.rest).add(bo);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix)}
+   for(let i=0;i<2;i++){const h=dt/2;j.v.addScaledVector(bo.subVectors(bt,j.x),((JS&&JS.k)||BR.k)*h).multiplyScalar(Math.exp(-((JS&&JS.damp)||BR.damp)*h));j.x.addScaledVector(j.v,h)}
+   bo.subVectors(j.x,bt);const m=((JS&&JS.max)||BR.max)*s;if(bo.length()>m){bo.setLength(m);j.x.copy(bt).add(bo)}
+   b.parent.getWorldQuaternion(bq);bo.applyQuaternion(bq.invert()).divideScalar(s);b.position.copy(j.rest).add(j.off).add(bo);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix)}
   bimp.set(0,0,0)};
  const cp=V(),cpv=V(),cpp=V(),cpa=V();let cpi=0;
  const chestInertia=dt=>{const b=B('Spine2');if(!b||dt<=0)return;b.getWorldPosition(cp);if(cpi<2){cpi++;cpp.copy(cp);cpv.set(0,0,0);return}
   cpa.subVectors(cp,cpp).divideScalar(dt);cpp.copy(cp);const dv=tmp2.subVectors(cpa,cpv);cpv.copy(cpa);if(dv.length()<2)O.jiggle.push(dv.multiplyScalar(-(O.jiggleGain||5)))};
- const kickChest=(x,y,z)=>{if(O.jiggle)O.jiggle.kick(V(x,y,z));else bimp.set(x,y,z)};
+ const kickChest=(x,y,z)=>{if(O.jiggle&&!st.chest)O.jiggle.kick(V(x,y,z));else bimp.set(x,y,z)};
  const push=v=>{impulse.add(v);bimp.addScaledVector(v,18)};
  // ---------- 每格 ----------
  // ---------- 小動作（全部疊在卡片姿勢上）：呼吸、重心換腳、看鏡頭、眨眼、手指微動、長杖輕晃，每隔幾秒一個可愛小姿態 ----------
@@ -163,7 +163,7 @@ export function createAnim(root,clips,O={}){
  const head={y:0,p:0,r:0,ty:0,tp:0,tr:0,next:2};
  const G={name:'',t:0,d:0};const GEST=O.gest||['wave','gaze','tilt','yawn','look','shy','closer','hip'];let gi=Math.floor(Math.random()*GEST.length);
  const GD={tilt:2.4,wave:2.8,look:2.8,hip:2.2,gaze:3.8,yawn:3.6,shy:3.6,closer:3.6,nod:1.1,flinch:1.0,pat:2.0};
- const gesture=n=>{G.name=n;G.t=0;G.d=GD[n]||2;if(n==='hip')kickChest(0,.25,.1);if(n==='flinch')kickChest(0,.45,.12)};
+ const gesture=n=>{if(O.noArm)n=n==='wave'?'tilt':n==='yawn'?'gaze':n==='hand'?'look':n;G.name=n;G.t=0;G.d=GD[n]||2;if(n==='hip')kickChest(0,.25,.1);if(n==='flinch')kickChest(0,.45,.12)};
  // 右手兩節 IK：把手腕帶到目標點（w＝0~1 的比例），手肘朝 pole 那邊
  const HEADB=B('Head'),tgYawn=HEADB?toLocal(HEADB,V(-.04,.812,.102)):V(),tgWave=V(-.175,.80,.085),poleDn=V(-.32,.55,-.05),iT=V(),iP=V(),iE=V(),iW=V(),iS=V(),iD=V(),iN=V(),iM=V();
  const ikRight=(T,pole,w)=>{const ar=B('RightArm'),fa=B('RightForeArm'),ha=B('RightHand');if(!ar||!fa||!ha||w<=0)return;
@@ -226,7 +226,7 @@ export function createAnim(root,clips,O={}){
   blinkT-=dt;if(blinkT<=0&&blink<=0){blink=.2;if(blinkN>0){blinkN--;blinkT=.28}else{blinkT=2+Math.random()*4;blinkN=Math.random()<.2?1:0}}
   let bl=0;if(blink>0){blink-=dt;const x=1-Math.max(0,blink)/.2;bl=x<.35?x/.35:1-(x-.35)/.65}
   lidS+=(lid-lidS)*(1-Math.exp(-dt*9));blushS+=(blush-blushS)*(1-Math.exp(-dt*4));leanS+=(lean-leanS)*(1-Math.exp(-dt*6));
-  st.lid=Math.max(bl,lidS);st.blush=blushS;st.lean=leanS;
+  st.lid=O.blinkOnly?bl:Math.max(bl,lidS);st.blush=blushS;st.lean=leanS;
   if(O.face){O.face.uLid.value=st.lid;O.face.uBlush.value=st.blush}};
  let staffRock=0;
  let t=Math.random()*10;const play=n=>{if(A[n]){go(n,.3);timer=6}};
@@ -261,7 +261,7 @@ export function createAnim(root,clips,O={}){
    const m=Math.min(dHead,dHand,dBody);if(m>1.3)return;
    if(st.big){if(m===dHead)play(alt++%2?'agree':'heart_pose');else if(m===dHand)play('agree');else{play('hit_to_body_01');bimp.set(0,.5,.15)}}
    else if(m===dHead)gesture(alt++%2?'nod':'pat');else if(m===dHand)gesture('wave');else gesture(alt++%2?'shy':'flinch')})}
- return{update,play,push,gesture,st,mixer,actions:A,bones,COL,HCOL,SL};
+ return{update,play,push,gesture,G,GD,kickChest,st,mixer,actions:A,bones,COL,HCOL,SL};
 }
 
 // 衣服質感：原色不打光，但布料（深色、偏藍紫的地方）加上緞面的柔光、邊緣絨光和細布紋；皮膚和頭髮維持原樣
@@ -333,12 +333,12 @@ export function faceMaterial(map,mesh,o={}){const m=new THREE.MeshBasicMaterial(
 export function projPatch(m,PJ){const prev=m.onBeforeCompile,pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
  m.onBeforeCompile=(sh,r)=>{if(prev)prev(sh,r);Object.assign(sh.uniforms,PJ);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uPJM;varying vec4 vPJ;attribute vec4 aPJ;varying vec4 vPJb;').replace('#include <project_vertex>','#include <project_vertex>\nvPJ=uPJM*modelMatrix*vec4(transformed,1.);vPJb=aPJ;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ,uPJB,uPLid;uniform vec3 uPJH;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;varying vec4 vPJb;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ,uPJB,uPLid,uSHK;uniform vec3 uPJH;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;varying vec4 vPJb;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
    .replace('#include <opaque_fragment>',`#include <opaque_fragment>
    gl_FragColor.rgb=NeutralToneMapping(gl_FragColor.rgb);   // 材質關掉內建色調映射、自己做，投影上去的原圖才不會被壓灰
    if(uPJ>.001){vec2 cu=vPJ.xy/vPJ.w*.5+.5;if(cu.x>0.&&cu.x<1.&&cu.y>0.&&cu.y<1.){vec4 t=texture2D(uPJT,cu*uPJS.xy+uPJS.zw);
      float bg=1.-t.a;if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}
-   if(uPJB>.001){if(vPJb.w>.5)discard;   // 2D 沒有的多餘髮絲
+   if(uPJB>.001){if(vPJb.w>.5||vPJb.y>uSHK)discard;   // 2D 沒有的多餘髮絲
     vec3 c0=gl_FragColor.rgb;float l0=dot(c0,vec3(.3,.55,.15));
     float hk=smoothstep(.02,.12,c0.b-c0.r)*smoothstep(.2,.35,l0)*(1.-smoothstep(.12,.22,c0.b-c0.g));c0=mix(c0,c0*uPJH,hk*uPJB);   // 沒貼到原圖的頭髮：調成原圖的髮色
     vec4 t=texture2D(uPJT,vPJb.xy);vec3 a=t.rgb;
@@ -347,4 +347,4 @@ export function projPatch(m,PJ){const prev=m.onBeforeCompile,pk=m.customProgramC
        float cov=smoothstep(edge-.12,edge+.12,d.y)*(1.-smoothstep(top-.05,top+.3,d.y))*sd;a=mix(a,vec3(.956,.776,.716),cov);
        float ln=(1.-smoothstep(.10,.24,abs(d.y-edge)))*smoothstep(1.1,.9,abs(d.x))*smoothstep(.02,.2,uPLid);a=mix(a,vec3(.03,.02,.035),ln);}}}   // 眨眼畫在原圖的眼睛上
     gl_FragColor.rgb=mix(c0,a,uPJB*t.a*clamp(vPJb.z,0.,1.));}`)};
- m.customProgramCacheKey=()=>pk+'|pj3';m.toneMapped=false;m.needsUpdate=true;return m}
+ m.customProgramCacheKey=()=>pk+'|pj4';m.toneMapped=false;m.needsUpdate=true;return m}
