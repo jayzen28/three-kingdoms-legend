@@ -266,7 +266,7 @@ export function createAnim(root,clips,O={}){
 
 // 衣服質感：原色不打光，但布料（深色、偏藍紫的地方）加上緞面的柔光、邊緣絨光和細布紋；皮膚和頭髮維持原樣
 export function clothMaterial(map,o={}){const m=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
- const U={uCloth:{value:o.amount==null?1:o.amount},uBQ:{value:new THREE.Matrix4()},uCr:{value:new THREE.Vector4(.05,.572,.118,.532)},uCr2:{value:new THREE.Vector4(.0028,-.005,.85,0)}};m.userData.U=U;   // uCr＝大腿根肉痕（靜止座標 x0,y0,x1,y1，左右對稱）；uCr2＝線寬、弧度、深淺、除錯格線
+ const U={uCloth:{value:o.amount==null?1:o.amount},uBQ:{value:new THREE.Matrix4()},uCr:{value:new THREE.Vector4(.05,.533,.118,.588)},uCr2:{value:new THREE.Vector4(.0026,-.007,.85,0)}};m.userData.U=U;   // uCr＝大腿根肉痕（靜止座標 x0,y0,x1,y1，左右對稱）；uCr2＝線寬、弧度、深淺、除錯格線
  const mesh=o.mesh;if(mesh&&mesh.isSkinnedMesh){mesh.updateWorldMatrix(true,false);const r=mesh.skeleton.bones[0];r.updateWorldMatrix(true,false);
   let top=mesh;while(top.parent)top=top.parent;U.uBQ.value.copy(top.matrixWorld).invert().multiply(r.matrixWorld).multiply(mesh.skeleton.boneInverses[0])}
  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -294,7 +294,7 @@ export function clothMaterial(map,o={}){const m=new THREE.MeshBasicMaterial({map
     if(vBP.z>0.&&uCr2.z>0.){float ax=abs(vBP.x),t=(ax-uCr.x)/(uCr.z-uCr.x);
      if(t>-.1&&t<1.1){float yc=mix(uCr.y,uCr.w,t)+uCr2.y*4.*t*(1.-t);float d=vBP.y-yc;
       float ln=(1.-smoothstep(uCr2.x*.35,uCr2.x,abs(d)))*smoothstep(-.1,.15,t)*(1.-smoothstep(.8,1.1,t));
-      float sh=(1.-smoothstep(0.,uCr2.x*5.,-d))*step(d,0.)*.35*smoothstep(0.,.3,t)*(1.-smoothstep(.7,1.1,t));
+      float sh=(1.-smoothstep(0.,uCr2.x*6.,d))*step(0.,d)*.4*smoothstep(0.,.3,t)*(1.-smoothstep(.7,1.1,t));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.80,.60,.58),skin*uCr2.z*max(ln,sh));}}
     if(uCr2.w>.5){vec2 g=abs(fract(vBP.xy/.02)-.5);if(max(g.x,g.y)>.46)diffuseColor.rgb=mix(diffuseColor.rgb,fract(vBP.y/.1)<.2?vec3(1.,0.,0.):vec3(0.,1.,0.),.7);}}`)};
  m.customProgramCacheKey=()=>'cloth2';return m}
@@ -327,3 +327,15 @@ export function faceMaterial(map,mesh,o={}){const m=new THREE.MeshBasicMaterial(
     }
     diffuseColor.rgb=c;}`)};
  m.customProgramCacheKey=()=>'face1';return m}
+
+// 2D→3D 轉場：把 2D 原圖從「對好構圖的鏡頭」投影到模型上（uPJ=1 時模型看起來就是原圖），再淡回模型自己的貼圖。
+// PJ＝{uPJ,uPJM(投影鏡頭的 viewProj),uPJT(原圖),uPJS(卡面 uv→圖片 uv 的縮放與位移)}，所有材質共用同一份。
+export function projPatch(m,PJ){const prev=m.onBeforeCompile,pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
+ m.onBeforeCompile=(sh,r)=>{if(prev)prev(sh,r);Object.assign(sh.uniforms,PJ);
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uPJM;varying vec4 vPJ;').replace('#include <project_vertex>','#include <project_vertex>\nvPJ=uPJM*modelMatrix*vec4(transformed,1.);');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPJ;uniform sampler2D uPJT;uniform vec4 uPJS;varying vec4 vPJ;\n'+THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;','const float toneMappingExposure=1.;'))
+   .replace('#include <opaque_fragment>',`#include <opaque_fragment>
+   gl_FragColor.rgb=NeutralToneMapping(gl_FragColor.rgb);   // 材質關掉內建色調映射、自己做，投影上去的原圖才不會被壓灰
+   if(uPJ>.001){vec2 cu=vPJ.xy/vPJ.w*.5+.5;if(cu.x>0.&&cu.x<1.&&cu.y>0.&&cu.y<1.){vec4 t=texture2D(uPJT,cu*uPJS.xy+uPJS.zw);
+     float bg=smoothstep(.90,.97,min(t.r,min(t.g,t.b)));if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}`)};
+ m.customProgramCacheKey=()=>pk+'|pj';m.toneMapped=false;m.needsUpdate=true;return m}

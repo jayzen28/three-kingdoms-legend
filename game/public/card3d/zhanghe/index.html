@@ -65,7 +65,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {createAnim,clothMaterial,faceMaterial} from '../lib/anim3d.js';
+import {createAnim,clothMaterial,faceMaterial,projPatch} from '../lib/anim3d.js';
 import {createJiggle} from '../lib/jiggle.js';
 {
 const card=document.getElementById('card'),cv=document.getElementById('cv'),load=document.getElementById('load'),hint=document.getElementById('hint');
@@ -85,6 +85,10 @@ const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils
 placeCam();
 const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
 new ResizeObserver(size).observe(card);size();
+// 轉場用：2D 原圖投影到模型上＋模型後面一張 2D 原圖當背板（開頭畫面＝原圖）
+const PJ={uPJ:{value:0},uPJM:{value:new THREE.Matrix4()},uPJT:{value:null},uPJS:{value:new THREE.Vector4(1,1,0,0)}};
+const bdrop=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));bdrop.renderOrder=-10;bdrop.visible=false;bdrop.frustumCulled=false;
+new THREE.TextureLoader().load('card2d.webp',t=>{t.colorSpace=THREE.SRGBColorSpace;PJ.uPJT.value=t;bdrop.material.map=t;bdrop.material.needsUpdate=true;s.add(bdrop)});
 let J=null,F=null,eyeL=null;const Q=new URLSearchParams(location.search);
 const CHEST={b:[{c:[-0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09},{c:[0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09}],max:0.03,k:225,damp:3.7,soft:0.9};
 // Tripo 新流程（T-pose、Smart Mesh 四邊面、頭另外建模、Mixamo 骨架、動作庫動捕、Blender 加頭髮／裙擺骨鏈與長杖）
@@ -101,6 +105,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
  F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.15,leg:1.22,cdn:.04,cx:-.045},p2t:{LeftShoulder:[.035,0,0],RightShoulder:[-.035,0,0]},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
+ m.traverse(o=>{if(o.isMesh)projPatch(o.material,PJ)});
  s.add(m);load.remove();
  if(Q.has('no2d')||Q.has('tune')||Q.has('rest')||Q.has('act'))tf.classList.add('off');else{F.st.auto=false;setTimeout(tfStart,900)}
 },e=>{load.textContent='正在載入模型… '+(e.total?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1048576).toFixed(1)+' MB')},
@@ -183,27 +188,35 @@ const fitCam=()=>{if(!F||!eyeL)return;const hb=F.bones.mixamorigHead,hp=F.bones.
  const dx=bx-ax,dy=by-ay,wx=B.x-A.x,wy=B.y-A.y,D=Math.hypot(wx,wy)/Math.hypot(dx,dy),th=Math.atan2(wy,wx)-Math.atan2(dy,dx);
  const R=new THREE.Vector3(Math.cos(th),Math.sin(th),0),U=new THREE.Vector3(-Math.sin(th),Math.cos(th),0);
  fitPos.copy(A).addScaledVector(R,-ax*D).addScaledVector(U,-ay*D);fitPos.z=(A.z+B.z)/2+D;
- fitQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R,U,new THREE.Vector3(0,0,1)));fitOK=true};
-const tf=document.getElementById('tf');let tfT=-1,tfKick=false;const TFD=2.4;
+ fitQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R,U,new THREE.Vector3(0,0,1)));fitOK=true;fitPiv.copy(A).add(B).multiplyScalar(.5);
+ // 投影矩陣（凍結在對好構圖的鏡頭）＋背板放在模型後面、剛好填滿畫面
+ const cm=new THREE.Matrix4().compose(fitPos,fitQ,new THREE.Vector3(1,1,1));PJ.uPJM.value.copy(cam.projectionMatrix).multiply(cm.clone().invert());
+ const ia=832/1216;if(as>=ia)PJ.uPJS.value.set(1,ia/as,0,1-ia/as);else PJ.uPJS.value.set(as/ia,1,(1-as/ia)/2,0);
+ const L=D+1.4,h=2*L*t;bdrop.position.copy(fitPos).add(new THREE.Vector3(0,0,-L));bdrop.quaternion.copy(fitQ);bdrop.scale.set(h*as,h,1);
+ {const u=PJ.uPJS.value,g=bdrop.geometry.attributes.uv;g.setXY(0,u.z,u.w+u.y);g.setXY(1,u.z+u.x,u.w+u.y);g.setXY(2,u.z,u.w);g.setXY(3,u.z+u.x,u.w);g.needsUpdate=true}};
+const fitPiv=new THREE.Vector3();
+const tf=document.getElementById('tf');let tfT=-1,tfKick=false;const TFD=1.04,TFE=3.6;const sm=x=>x*x*(3-2*x);
 const ez=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3),cl=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
 const tfSet=t=>{const st=tf.style,c=cl(t,0,1.0);
  st.setProperty('--ry',(Math.sin(c*Math.PI*2)*9*(1-c*.4)).toFixed(2)+'deg');st.setProperty('--s',(1+.035*c).toFixed(4));st.setProperty('--b',(1+.45*c*c).toFixed(3));
  st.setProperty('--so',(t>.1&&t<1.0?1:0));st.setProperty('--sw',(120-140*cl(t,.1,.95)).toFixed(1));
- const o=ez(cl(t,1.0,2.0));st.setProperty('--r',(-12+135*o).toFixed(2));st.setProperty('--ro',(t<1?0:1-cl(t,1.7,2.2)).toFixed(3));
- st.setProperty('--fo',(t<.9?0:t<1.08?cl(t,.9,1.08)*.95:(1-cl(t,1.08,1.7))*.95).toFixed(3))};
-const tfStart=()=>{tf.classList.remove('off');tfT=0;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
+ st.setProperty('--ro','0');st.setProperty('--fo','0')};
+let tfOrb=0;const _oq=new THREE.Quaternion(),_oy=new THREE.Vector3(0,1,0);
+const tfStart=()=>{tf.classList.remove('off');tfT=0;tfOrb=0;PJ.uPJ.value=1;bdrop.visible=true;bdrop.material.opacity=1;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
 const tfStep=dt=>{if(Q.has('fit')){fitCam();fitW=1;tf.classList.remove('off');tf.style.opacity=Q.get('fit')||.5;return}
- if(tfT<0){fitW=0;return}tfT+=dt;tfSet(tfT);if(tfT<1.0)fitCam();{const x=cl(tfT,1.55,3.1);fitW=1-x*x*(3-2*x)}   // 洞開完之前 3D 維持 2D 的構圖，之後才慢慢滑回平常的鏡頭
+ if(tfT<0){fitW=0;return}tfT+=dt;tfSet(tfT);if(tfT<1.0)fitCam();fitW=1-sm(cl(tfT,2.2,TFE));PJ.uPJ.value=1-sm(cl(tfT,1.8,2.6));bdrop.material.opacity=1-sm(cl(tfT,1.0,1.6));bdrop.visible=bdrop.material.opacity>.002;tfOrb=sm(cl(tfT,1.5,2.3));   // 洞開完之前 3D 維持 2D 的構圖，之後才慢慢滑回平常的鏡頭
 
- if(!tfKick&&tfT>=1.0){tfKick=true;if(F){F.push(new THREE.Vector3(.02,.03,.06));}if(J&&J.shake)J.shake()}
+ if(!tfKick&&tfT>=2.4){tfKick=true;if(F){F.push(new THREE.Vector3(.02,.03,.06));}if(J&&J.shake)J.shake()}
  if(tfT>=TFD)tf.classList.add('off');
- if(tfT>=3.1){tfT=-1;fitW=0;if(F){F.st.auto=true;setTimeout(()=>F.gesture('gaze'),500)}}};
+ if(tfT>=TFE){tfT=-1;fitW=0;tfOrb=0;PJ.uPJ.value=0;bdrop.visible=false;if(F){F.st.auto=true;setTimeout(()=>F.gesture('gaze'),500)}}};
 document.getElementById('tfBtn').onclick=tfStart;window.__tfs={start:tfStart,step:tfStep};
 window.__z=v=>{zoomTo=v};window.__c3d={get F(){return F},get J(){return J},want,tilt,placeCam,cam,T,THREE,s,r,cv};
 const clock=new THREE.Clock();
 const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);
  const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;
- zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=fitW;if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);cam.updateMatrixWorld()}   // 全身／半身；轉場時從 2D 構圖滑回來
+ zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=fitW;if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);
+  if(tfOrb>0){const a=(.16+want.x*.004)*tfOrb*fitW;_oq.setFromAxisAngle(_oy,a);cam.position.sub(fitPiv).applyQuaternion(_oq).multiplyScalar(1-.06*tfOrb*fitW).add(fitPiv);cam.quaternion.premultiply(_oq)}   // 還穿著 2D 原圖時先轉一點角度，看得出它是立體的
+  cam.updateMatrixWorld()}   // 全身／半身；轉場時從 2D 構圖滑回來
  // 卡面閃光、粒子視差跟著同一個角度走
  if(FX)SG.CardFX.tilt(tilt.x/MAXAZ,-tilt.y/MAXEL);
  card.style.setProperty('--bx',(tilt.x/MAXAZ).toFixed(4));card.style.setProperty('--by',(tilt.y/MAXEL).toFixed(4));
