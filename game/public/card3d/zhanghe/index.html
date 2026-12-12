@@ -49,7 +49,7 @@ body.lux{padding:0;max-width:none;overflow:hidden;overscroll-behavior:none}
   <div class="bg3d" aria-hidden="true"></div><div class="mist3d" aria-hidden="true"></div>
   <canvas id="cv" role="img" aria-label="張郃 3D 立繪"></canvas>
   <div class="fog3d" aria-hidden="true"></div>
-  <div class="tf" id="tf" aria-hidden="true"><img src="card2d.webp" alt=""><i class="sweep"></i><i class="ring"></i><i class="flash"></i></div>
+  <div class="tf" id="tf" aria-hidden="true"><img src="card2d_cut.webp" alt=""><i class="sweep"></i><i class="ring"></i><i class="flash"></i></div>
   <div class="load3d" id="load">正在載入模型…</div>
   <span class="nm">張郃</span>
   <div class="cdinfo"><div class="nmrow"><b class="name">張郃</b><span class="tag fill f-wei">魏</span><span class="tag">騎兵</span><span class="tag red">UR</span><span class="tag">UR 6★</span></div>
@@ -88,7 +88,7 @@ new ResizeObserver(size).observe(card);size();
 // 轉場用：2D 原圖投影到模型上＋模型後面一張 2D 原圖當背板（開頭畫面＝原圖）
 const PJ={uPJ:{value:0},uPJM:{value:new THREE.Matrix4()},uPJT:{value:null},uPJS:{value:new THREE.Vector4(1,1,0,0)}};
 const bdrop=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));bdrop.renderOrder=-10;bdrop.visible=false;bdrop.frustumCulled=false;
-new THREE.TextureLoader().load('card2d.webp',t=>{t.colorSpace=THREE.SRGBColorSpace;PJ.uPJT.value=t;bdrop.material.map=t;bdrop.material.needsUpdate=true;s.add(bdrop)});
+new THREE.TextureLoader().load('card2d_cut.webp',t=>{t.colorSpace=THREE.SRGBColorSpace;PJ.uPJT.value=t;bdrop.material.map=t;bdrop.material.needsUpdate=true;s.add(bdrop)});
 let J=null,F=null,eyeL=null;const Q=new URLSearchParams(location.search);
 const CHEST={b:[{c:[-0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09},{c:[0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09}],max:0.03,k:225,damp:3.7,soft:0.9};
 // Tripo 新流程（T-pose、Smart Mesh 四邊面、頭另外建模、Mixamo 骨架、動作庫動捕、Blender 加頭髮／裙擺骨鏈與長杖）

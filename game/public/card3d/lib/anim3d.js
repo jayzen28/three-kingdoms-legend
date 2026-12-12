@@ -337,5 +337,5 @@ export function projPatch(m,PJ){const prev=m.onBeforeCompile,pk=m.customProgramC
    .replace('#include <opaque_fragment>',`#include <opaque_fragment>
    gl_FragColor.rgb=NeutralToneMapping(gl_FragColor.rgb);   // 材質關掉內建色調映射、自己做，投影上去的原圖才不會被壓灰
    if(uPJ>.001){vec2 cu=vPJ.xy/vPJ.w*.5+.5;if(cu.x>0.&&cu.x<1.&&cu.y>0.&&cu.y<1.){vec4 t=texture2D(uPJT,cu*uPJS.xy+uPJS.zw);
-     float bg=smoothstep(.90,.97,min(t.r,min(t.g,t.b)));if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}`)};
+     float bg=1.-t.a;if(bg>.5&&uPJ>.5)discard;gl_FragColor.rgb=mix(gl_FragColor.rgb,t.rgb,uPJ*(1.-bg));}}`)};
  m.customProgramCacheKey=()=>pk+'|pj';m.toneMapped=false;m.needsUpdate=true;return m}
