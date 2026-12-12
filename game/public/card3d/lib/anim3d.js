@@ -24,6 +24,7 @@ export function createAnim(root,clips,O={}){
   set('Spine2',L(S.sh),1,1);set('Neck',1/L(S.sh),1,1);
   set('LeftUpLeg',L(S.leg),1,L(S.leg));set('RightUpLeg',L(S.leg),1,L(S.leg));
   const c=Array.isArray(S.chest)?S.chest:[S.chest,S.chest,S.chest];for(const n of ['breast_l','breast_r']){const b=bones[n];if(b)b.scale.set(L(c[0]),L(c[1]),L(c[2]))}
+  const pt=window.__p2t||O.p2t||{};for(const n in pt){const b=B(n)||bones[n],v=pt[n];if(b){b.position.x+=v[0]*w;b.position.y+=v[1]*w;b.position.z+=v[2]*w}}   // 只給 MOD 清單裡的骨頭用（每格會先還原位置）
   const pb=window.__p2b||O.p2b||{};for(const n in pb){const b=B(n)||bones[n],v=pb[n];if(b)b.scale.set(L(v[0]),L(v[1]),L(v[2]))}
   for(const j of brs){j.b.position.copy(j.rest);j.b.position.y-=(S.cdn||0)*w;j.b.position.x+=(Math.sign(j.rest.x)*(S.cout||0)+(S.cx||0))*w}};
  const RFA0=B('RightForeArm')?B('RightForeArm').quaternion.clone():null;const RHINGE=new THREE.Vector3(0,1,0);let RHSGN=1;
