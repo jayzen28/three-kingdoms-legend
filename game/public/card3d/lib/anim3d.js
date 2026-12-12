@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 const MX='mixamorig';   // GLTFLoader 會把名字裡的冒號拿掉
 export function createAnim(root,clips,O={}){
- const st={on:true,auto:true,cur:'',spring:true,collide:true,breath:1,micro:1,wind:1,lean:0,lid:0,blush:0,chest:!O.jiggle,big:!!O.big};   // big＝自動播動捕大動作（Jay 2026-12-11：不要大動作，小動作多一點 → 預設關）
+ const st={on:true,auto:true,cur:'',spring:true,collide:true,breath:1,micro:1,p2d:0,wind:1,lean:0,lid:0,blush:0,chest:!O.jiggle,big:!!O.big};   // big＝自動播動捕大動作（Jay 2026-12-11：不要大動作，小動作多一點 → 預設關）
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),Qn=()=>new THREE.Quaternion(),M4=()=>new THREE.Matrix4();
  const bones={};root.traverse(o=>{if(o.isBone)bones[o.name]=o});
  const B=n=>bones[MX+n];
@@ -15,6 +15,7 @@ export function createAnim(root,clips,O={}){
  const FAX={};for(const sd of ['Left','Right'])for(const f of ['Index','Middle','Ring','Pinky'])for(const k of [1,2,3]){const b=B(sd+'Hand'+f+k);if(!b||!b.children[0])continue;b.updateWorldMatrix(true,true);
   const p0=b.getWorldPosition(new THREE.Vector3()),p1=b.children[0].getWorldPosition(new THREE.Vector3()),d=p1.sub(p0).normalize(),ax=d.cross(new THREE.Vector3(0,-1,0));if(ax.lengthSq()<1e-8)continue;
   FAX[sd+'Hand'+f+k]=ax.normalize().applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert())}
+ const P2D=O.p2d||[0,0,0,0,0];
  const RFA0=B('RightForeArm')?B('RightForeArm').quaternion.clone():null;const RHINGE=new THREE.Vector3(0,1,0);let RHSGN=1;
  if(RFA0){const fa=B('RightForeArm'),ha=B('RightHand');fa.updateWorldMatrix(true,true);const wq=fa.getWorldQuaternion(new THREE.Quaternion());RHINGE.set(0,1,0).applyQuaternion(wq.clone().invert()).normalize();
   const z0=ha.getWorldPosition(new THREE.Vector3()).z;fa.quaternion.copy(RFA0).multiply(new THREE.Quaternion().setFromAxisAngle(RHINGE,.3));fa.updateWorldMatrix(false,true);RHSGN=ha.getWorldPosition(new THREE.Vector3()).z>z0?1:-1;fa.quaternion.copy(RFA0);fa.updateWorldMatrix(false,true)}
@@ -200,7 +201,8 @@ export function createAnim(root,clips,O={}){
   wr('Neck','y',head.y*.4*k);wr('Head','y',head.y*.6*k);wr('Head','x',(head.p+br*.012)*k);wr('Head','z',head.r*k);
   // 右手：平常輕輕擺；揮手、打哈欠時用 IK 帶到位置
   const sw=Math.sin(t*.9+1),sw2=Math.sin(t*.57);
-  wr('RightArm','z',sw2*.035*k);wr('RightArm','x',sw*.025*k);wr('RightForeArm','x',(-.05-sw*.04)*k);
+  wr('RightArm','z',sw2*.035*k);if(st.p2d>0){const P=window.__p2d||P2D,w=st.p2d;wr('RightArm','z',P[0]*w);wr('RightArm','x',P[1]*w);wr('Head','y',P[2]*w);wr('Head','z',P[3]*w);wr('RightForeArm','z',P[4]*w)}   // 轉場開頭：往 2D 卡面的姿勢靠（右臂張開一點、頭轉正）
+  wr('RightArm','x',sw*.025*k);wr('RightForeArm','x',(-.05-sw*.04)*k);
   if(g==='wave'){const we=env(u,.3,.75);iT.copy(tgWave).applyMatrix4(armNode.matrixWorld);iP.copy(poleDn).applyMatrix4(armNode.matrixWorld);ikRight(iT.clone(),iP.clone(),we);
    {const fa=B('RightForeArm'),ha=B('RightHand');fa.getWorldPosition(iE);ha.getWorldPosition(iW);iD.subVectors(iW,iE).normalize();qA.setFromAxisAngle(iD,-1.0*we);rotWorld(fa,qA)}   // 前臂旋前約 75°，掌心朝鏡頭
    const wv=Math.sin(G.t*7.5)*we;wr('RightForeArm','z',wv*.10);wr('RightHand','z',wv*.28)}   // 手腕左右擺，在真人手腕的範圍內

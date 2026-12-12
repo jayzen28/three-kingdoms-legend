@@ -85,7 +85,7 @@ const placeCam=()=>{const az=THREE.MathUtils.degToRad(tilt.x),el=THREE.MathUtils
 placeCam();
 const size=()=>{const w=card.clientWidth,h=card.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
 new ResizeObserver(size).observe(card);size();
-let J=null,F=null;const Q=new URLSearchParams(location.search);
+let J=null,F=null,eyeL=null;const Q=new URLSearchParams(location.search);
 const CHEST={b:[{c:[-0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09},{c:[0.055,0.722,0.135],rx:0.075,ry:0.08,d:0.09}],max:0.03,k:225,damp:3.7,soft:0.9};
 // Tripo 新流程（T-pose、Smart Mesh 四邊面、頭另外建模、Mixamo 骨架、動作庫動捕、Blender 加頭髮／裙擺骨鏈與長杖）
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=g.scene;let staff=null;
@@ -98,7 +98,8 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  // 胸部晃動：範圍和彈性可以在「調整胸部」面板自己調（存在這台裝置；按「複製數值」給我，我設成大家的預設）
  if(bodyMesh){J=createJiggle(bodyMesh,{camera:cam,dom:cv,controls:ctl,key:'sgl-jiggle-zhanghe1',def:CHEST});
   const mt=bodyMesh.material,cb=mt.onBeforeCompile;J.patch(mt);const jb=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{if(cb)cb(sh);jb(sh)};mt.customProgramCacheKey=()=>'clothjig';J.S.breathe=.006}
- F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
+ F=createAnim(m,g.animations,{camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,.15,0,0]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
  s.add(m);load.remove();
  if(Q.has('no2d')||Q.has('tune')||Q.has('rest')||Q.has('act'))tf.classList.add('off');else{F.st.auto=false;setTimeout(tfStart,900)}
@@ -173,23 +174,36 @@ const up=e=>{if(drag&&e.pointerId===drag.id){drag=null;if(!gotSensor){want.x=0;w
 card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
 
 // ---- 2D 卡 → 3D 卡轉場 ----
-const tf=document.getElementById('tf');let tfT=-1,tfKick=false;const TFD=2.3;
+// 3D 一開始要跟 2D 卡同構圖（Jay 2026-12-12）：用「兩眼中間」和「骨盆中心」兩個點，解出鏡頭的距離、位置和傾斜，讓這兩點落在 2D 圖上同樣的位置
+const FIT=Object.assign({a:[.35,.20],b:[.51,.75]},Q.has('fitp')?JSON.parse(Q.get('fitp')):{});
+const fitPos=new THREE.Vector3(),fitQ=new THREE.Quaternion();let fitW=0,fitOK=false;
+const fitCam=()=>{if(!F||!eyeL)return;const hb=F.bones.mixamorigHead,hp=F.bones.mixamorigHips;if(!hb||!hp)return;
+ const A=hb.localToWorld(eyeL.clone()),B=hp.getWorldPosition(new THREE.Vector3()),t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),as=cam.aspect;
+ const ax=(2*FIT.a[0]-1)*as*t,ay=(1-2*FIT.a[1])*t,bx=(2*FIT.b[0]-1)*as*t,by=(1-2*FIT.b[1])*t;
+ const dx=bx-ax,dy=by-ay,wx=B.x-A.x,wy=B.y-A.y,D=Math.hypot(wx,wy)/Math.hypot(dx,dy),th=Math.atan2(wy,wx)-Math.atan2(dy,dx);
+ const R=new THREE.Vector3(Math.cos(th),Math.sin(th),0),U=new THREE.Vector3(-Math.sin(th),Math.cos(th),0);
+ fitPos.copy(A).addScaledVector(R,-ax*D).addScaledVector(U,-ay*D);fitPos.z=(A.z+B.z)/2+D;
+ fitQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R,U,new THREE.Vector3(0,0,1)));fitOK=true};
+const tf=document.getElementById('tf');let tfT=-1,tfKick=false;const TFD=2.4;
 const ez=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3),cl=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
 const tfSet=t=>{const st=tf.style,c=cl(t,0,1.0);
  st.setProperty('--ry',(Math.sin(c*Math.PI*2)*9*(1-c*.4)).toFixed(2)+'deg');st.setProperty('--s',(1+.035*c).toFixed(4));st.setProperty('--b',(1+.45*c*c).toFixed(3));
  st.setProperty('--so',(t>.1&&t<1.0?1:0));st.setProperty('--sw',(120-140*cl(t,.1,.95)).toFixed(1));
  const o=ez(cl(t,1.0,2.0));st.setProperty('--r',(-12+135*o).toFixed(2));st.setProperty('--ro',(t<1?0:1-cl(t,1.7,2.2)).toFixed(3));
  st.setProperty('--fo',(t<.9?0:t<1.08?cl(t,.9,1.08)*.95:(1-cl(t,1.08,1.7))*.95).toFixed(3))};
-const tfStart=()=>{tf.classList.remove('off');tfT=0;tfKick=false;tfSet(0);if(F)F.st.auto=false};
-const tfStep=dt=>{if(tfT<0)return;tfT+=dt;tfSet(tfT);
- if(!tfKick&&tfT>=1.0){tfKick=true;tilt.x=-17;tilt.y=4;zoom=.22;if(F){F.push(new THREE.Vector3(.02,.03,.06));}if(J&&J.shake)J.shake()}
- if(tfT>=TFD){tfT=-1;tf.classList.add('off');if(F){F.st.auto=true;setTimeout(()=>F.gesture('gaze'),500)}}};
+const tfStart=()=>{tf.classList.remove('off');tfT=0;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
+const tfStep=dt=>{if(Q.has('fit')){fitCam();fitW=1;tf.classList.remove('off');tf.style.opacity=Q.get('fit')||.5;return}
+ if(tfT<0){fitW=0;return}tfT+=dt;tfSet(tfT);if(tfT<1.0)fitCam();{const x=cl(tfT,1.55,3.1);fitW=1-x*x*(3-2*x)}   // 洞開完之前 3D 維持 2D 的構圖，之後才慢慢滑回平常的鏡頭
+
+ if(!tfKick&&tfT>=1.0){tfKick=true;if(F){F.push(new THREE.Vector3(.02,.03,.06));}if(J&&J.shake)J.shake()}
+ if(tfT>=TFD)tf.classList.add('off');
+ if(tfT>=3.1){tfT=-1;fitW=0;if(F){F.st.auto=true;setTimeout(()=>F.gesture('gaze'),500)}}};
 document.getElementById('tfBtn').onclick=tfStart;window.__tfs={start:tfStart,step:tfStep};
 window.__z=v=>{zoomTo=v};window.__c3d={get F(){return F},get J(){return J},want,tilt,placeCam,cam,T,THREE,s,r,cv};
 const clock=new THREE.Clock();
 const loop=()=>{const dt=Math.min(clock.getDelta(),1/20);
  const k=1-Math.exp(-dt*(gotSensor&&!drag?9:12));tilt.x+=(want.x-tilt.x)*k;tilt.y+=(want.y-tilt.y)*k;
- zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();   // 全身／半身
+ zoom+=(zoomTo-zoom)*(1-Math.exp(-dt*5));const ln=F?F.st.lean:0;DIST=2.12-zoom*0.95-ln*0.3;T.y=0.5+zoom*0.21+ln*0.05;placeCam();if(F)F.st.p2d=fitW;if(fitW>0&&fitOK){cam.position.lerp(fitPos,fitW);cam.quaternion.slerp(fitQ,fitW);cam.updateMatrixWorld()}   // 全身／半身；轉場時從 2D 構圖滑回來
  // 卡面閃光、粒子視差跟著同一個角度走
  if(FX)SG.CardFX.tilt(tilt.x/MAXAZ,-tilt.y/MAXEL);
  card.style.setProperty('--bx',(tilt.x/MAXAZ).toFixed(4));card.style.setProperty('--by',(tilt.y/MAXEL).toFixed(4));
