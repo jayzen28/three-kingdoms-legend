@@ -253,7 +253,7 @@ export function createAnim(root,clips,O={}){
  // ---------- 點擊反應：頭 → 比心／比讚；手 → 比讚；身體 → 受擊 ----------
  if(O.dom&&O.camera){const ray=new THREE.Raycaster(),nd=new THREE.Vector2();let dn=null,alt=0;
   O.dom.addEventListener('pointerdown',e=>{dn={x:e.clientX,y:e.clientY,t:performance.now()}});
-  addEventListener('pointerup',e=>{if(!dn)return;const mv=Math.hypot(e.clientX-dn.x,e.clientY-dn.y),tt=performance.now()-dn.t;dn=null;if(mv>8||tt>450)return;
+  addEventListener('pointerup',e=>{if(st.noTap){dn=null;return}if(!dn)return;const mv=Math.hypot(e.clientX-dn.x,e.clientY-dn.y),tt=performance.now()-dn.t;dn=null;if(mv>8||tt>450)return;
    const r=O.dom.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
    nd.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));ray.setFromCamera(nd,O.camera);
    const pick=(n,rad)=>{const b=bones[n];if(!b)return 1e9;b.getWorldPosition(tmp);return ray.ray.distanceToPoint(tmp)/rad};
