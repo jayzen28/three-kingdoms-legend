@@ -143,14 +143,14 @@ export function createAnim(root,clips,O={}){
  const BR=Object.assign({k:170,damp:5.2,max:.03,grav:.0},O.breast||{});
  const brs=['breast_l','breast_r'].map(n=>bones[n]).filter(Boolean).map(b=>({b,rest:b.position.clone(),x:V(),v:V(),init:false}));
  const bt=V(),bo=V(),bq=Qn(),bimp=V();
- const breast=dt=>{const JS=O.jiggle&&O.jiggle.S;for(const j of brs){const b=j.b;if(!j.off)j.off=V();b.position.copy(j.rest).add(j.off);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix);
+ const breast=dt=>{const JS=(O.chestP&&O.chestP())||(O.jiggle&&O.jiggle.P);for(const j of brs){const b=j.b;if(!j.off)j.off=V();b.position.copy(j.rest).add(j.off);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix);
    bt.setFromMatrixPosition(b.matrixWorld);const s=V().setFromMatrixScale(b.parent.matrixWorld).y;
    if(!j.init||j.x.distanceTo(bt)>.25*s){j.x.copy(bt);j.v.set(0,0,0);j.init=true}
    j.v.addScaledVector(bimp,s);
    for(let i=0;i<2;i++){const h=dt/2;j.v.addScaledVector(bo.subVectors(bt,j.x),((JS&&JS.k)||BR.k)*h).multiplyScalar(Math.exp(-((JS&&JS.damp)||BR.damp)*h));j.x.addScaledVector(j.v,h)}
-   bo.subVectors(j.x,bt);const m=((JS&&JS.max)||BR.max)*s;if(bo.length()>m){bo.setLength(m);j.x.copy(bt).add(bo)}
+   bo.subVectors(j.x,bt);const m=((JS&&JS.max)||BR.max)*s;if(bo.length()>m){bo.setLength(m);j.x.copy(bt).add(bo)}(j.wo||(j.wo=V())).copy(bo);
    b.parent.getWorldQuaternion(bq);bo.applyQuaternion(bq.invert()).divideScalar(s);b.position.copy(j.rest).add(j.off).add(bo);b.updateMatrix();b.matrixWorld.multiplyMatrices(b.parent.matrixWorld,b.matrix)}
-  bimp.set(0,0,0)};
+  bimp.set(0,0,0);if(O.onChest)O.onChest(brs)};
  const cp=V(),cpv=V(),cpp=V(),cpa=V();let cpi=0;
  const chestInertia=dt=>{const b=B('Spine2');if(!b||dt<=0)return;b.getWorldPosition(cp);if(cpi<2){cpi++;cpp.copy(cp);cpv.set(0,0,0);return}
   cpa.subVectors(cp,cpp).divideScalar(dt);cpp.copy(cp);const dv=tmp2.subVectors(cpa,cpv);cpv.copy(cpa);if(dv.length()<2)O.jiggle.push(dv.multiplyScalar(-(O.jiggleGain||5)))};

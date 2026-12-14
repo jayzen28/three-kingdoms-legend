@@ -133,7 +133,14 @@ const bakeArt=m=>{m0=m;const W=1024,H=Math.round(W/cam.aspect),M=PJ.uPJM.value,u
  rt.dispose();console.log('bake',nb,'extra',nx,PJ.uPJH.value.toArray().map(x=>x.toFixed(2)).join(','));PJ.uPJB.value=1;BAKE=true};
 // 「外殼」：把 2D 原圖做成一張有深度的網格（深度取自對好構圖的 3D 模型、平滑過），骨架權重抄附近的模型頂點 → 畫面就是原圖本身、乾淨不破，又會跟著骨架動、傾斜時有立體感。
 // 3D 模型留在後面當襯底（手臂移開露出的地方、原圖沒畫到的下半身）。
-let shell=null,handOv=null,m0=null;
+let shell=null,handOv=null,m0=null;const SJU={uJC0:{value:new THREE.Vector4(.3,.5,.13,.13)},uJC1:{value:new THREE.Vector4(.6,.5,.13,.13)},uJO0:{value:new THREE.Vector3()},uJO1:{value:new THREE.Vector3()},uJSoft:{value:.9},uJShow:{value:0},uJSel:{value:0}};let SJ=null,SJdef=null;const SJK='sgl-jiggle-zhanghe-shell1';
+// 外殼（2D 原圖立體版）的胸部範圍：直接用圖上的位置圈（中心、寬、高），不靠 3D 模型的骨頭權重
+const initSJ=ord=>{let P=JSON.parse(JSON.stringify(SJdef));try{const q=JSON.parse(localStorage.getItem(SJK));if(q&&q.b&&q.b.length===2)P=Object.assign(P,q)}catch(e){}
+ const sync=()=>{P.b.forEach((b,i)=>SJU['uJC'+i].value.set(b.c[0],b.c[1],b.rx,b.ry));SJU.uJSoft.value=P.soft};sync();
+ SJ={get P(){return P},ord,S:{sel:0,edit:false},sync,save:()=>{try{localStorage.setItem(SJK,JSON.stringify(P))}catch(e){}},setEdit:on=>{SJ.S.edit=on;SJU.uJShow.value=on?1:0},select:i=>{SJ.S.sel=i;SJU.uJSel.value=i},reset:()=>{P=JSON.parse(JSON.stringify(SJdef));sync();SJ.save()},shake:()=>F&&F.kickChest(0,.5,.1)};window.__sj=SJ;window.__sju=SJU};
+{let dn=null;const rc=new THREE.Raycaster(),nd=new THREE.Vector2();addEventListener('pointerdown',e=>{dn=SJ&&SJ.S.edit&&!e.target.closest('#tune,#tuneBtn')?[e.clientX,e.clientY]:null},true);
+ addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>8){dn=null;return}dn=null;const R=cv.getBoundingClientRect();nd.set((e.clientX-R.left)/R.width*2-1,-(e.clientY-R.top)/R.height*2+1);if(Math.abs(nd.x)>1||Math.abs(nd.y)>1)return;
+  rc.setFromCamera(nd,cam);const h=rc.intersectObject(shell.userData.pick,false)[0];if(!h)return;const u=shell.userData.u;SJ.P.b[SJ.S.sel].c=[+((h.uv.x-u.z)/u.x).toFixed(3),+((h.uv.y-u.w)/u.y).toFixed(3)];SJ.sync();SJ.save();SJ.S.onChange&&SJ.S.onChange()},true)}
 const buildShell=(meshes,zat,W,H,art)=>{const u=PJ.uPJS.value,Mi=PJ.uPJM.value.clone().invert(),GW=SH.gw,GH=Math.round(GW/cam.aspect),NX=GW+1,NY=GH+1,N=NX*NY;
  const body=meshes.find(o=>o.isSkinnedMesh&&o.material.name!=='headm'),sk=body.skeleton;sk.update();
  const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(fitQ),t=new THREE.Vector4(),P=new THREE.Vector3();
@@ -169,7 +176,7 @@ const buildShell=(meshes,zat,W,H,art)=>{const u=PJ.uPJS.value,Mi=PJ.uPJM.value.c
  const fi=n=>sk.bones.findIndex(x=>x.name.endsWith(n)),lhand=fi('LeftHand');
  const remap=sk.bones.map((b,i)=>{const n=b.name;let m;
   if(m=/(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)/.exec(n))return fi(m[1]+'Hand');
-  if(/^hair_|HeadTop_End/.test(n))return fi('Head');if(/^skirt_/.test(n))return fi('Hips');
+  if(/^hair_|HeadTop_End/.test(n))return fi('Head');if(/^breast_/.test(n))return fi('Spine2');if(/^skirt_/.test(n))return fi('Hips');
   if(m=/^sleeve_(l|r)/.exec(n))return fi((m[1]==='l'?'Left':'Right')+'Arm');
   if(m=/(Left|Right)(Leg|Foot|Toe)/.exec(n))return fi(m[1]+'UpLeg');return i});
  let WT=new Float32Array(N*NB);
@@ -190,9 +197,9 @@ const buildShell=(meshes,zat,W,H,art)=>{const u=PJ.uPJS.value,Mi=PJ.uPJM.value.c
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
  g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));g.setAttribute('skinIndex2',new THREE.Float32BufferAttribute(si2,4));g.setAttribute('skinWeight2',new THREE.Float32BufferAttribute(sw2,4));
  const mt=new THREE.MeshBasicMaterial({map:PJ.uPJT.value,transparent:true,alphaTest:.03,side:THREE.DoubleSide,toneMapped:false});
- mt.onBeforeCompile=sh=>{sh.uniforms.uSHL=SHU.uSHL;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uSHL;attribute vec4 skinIndex2;attribute vec4 skinWeight2;').replace('#include <skinning_vertex>','#include <skinning_vertex>\n{vec4 v8=vec4(position,1.);transformed+=(getBoneMatrix(skinIndex2.x)*v8).xyz*skinWeight2.x+(getBoneMatrix(skinIndex2.y)*v8).xyz*skinWeight2.y+(getBoneMatrix(skinIndex2.z)*v8).xyz*skinWeight2.z+(getBoneMatrix(skinIndex2.w)*v8).xyz*skinWeight2.w;}\ntransformed=mix(position,transformed,uSHL*'+SH.amp.toFixed(3)+');');   // uSHL 0＝停在烘焙當下的姿勢（和 2D 卡一模一樣），1＝跟著骨架動
+ mt.onBeforeCompile=sh=>{sh.uniforms.uSHL=SHU.uSHL;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uSHL;attribute vec4 skinIndex2;attribute vec4 skinWeight2;uniform vec4 uSHS,uJC0,uJC1;uniform vec3 uJO0,uJO1;uniform float uJSoft;varying vec2 vJW;varying vec2 vJL;\nfloat jl(vec2 q,vec4 c){return length((q-c.xy)*vec2(1.,1.4615)/c.zw);}').replace('#include <skinning_vertex>','#include <skinning_vertex>\n{vec4 v8=vec4(position,1.);transformed+=(getBoneMatrix(skinIndex2.x)*v8).xyz*skinWeight2.x+(getBoneMatrix(skinIndex2.y)*v8).xyz*skinWeight2.y+(getBoneMatrix(skinIndex2.z)*v8).xyz*skinWeight2.z+(getBoneMatrix(skinIndex2.w)*v8).xyz*skinWeight2.w;}\ntransformed=mix(position,transformed,uSHL*'+SH.amp.toFixed(3)+');\n{vec2 q=(uv-uSHS.zw)/uSHS.xy;vJL=vec2(jl(q,uJC0),jl(q,uJC1));vJW=pow(1.-smoothstep(0.,1.,vJL),vec2(uJSoft));transformed+=(uJO0*vJW.x+uJO1*vJW.y)*uSHL;}');Object.assign(sh.uniforms,SJU);   // uSHL 0＝停在烘焙當下的姿勢（和 2D 卡一模一樣），1＝跟著骨架動
    sh.uniforms.uPLid=PJ.uPLid;sh.uniforms.uSHB=SHU.uSHB;sh.uniforms.uSHS=PJ.uPJS;
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPLid;uniform float uSHL;uniform vec2 uSHB;uniform vec4 uSHS;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPLid;uniform float uSHL;uniform vec2 uSHB;uniform vec4 uSHS;uniform float uJShow,uJSel;varying vec2 vJW;varying vec2 vJL;').replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(uJShow>.5){float a=uJSel<.5?vJW.x:vJW.y,b=uJSel<.5?vJW.y:vJW.x;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.15,.25),clamp(a,0.,1.)*.7);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.2,.6,1.),clamp(b,0.,1.)*.4);float la=uJSel<.5?vJL.x:vJL.y,lb=uJSel<.5?vJL.y:vJL.x;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.2,.3),1.-smoothstep(.015,.035,abs(la-1.)));gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.3,.7,1.),(1.-smoothstep(.01,.03,abs(lb-1.)))*.7);}')
    .replace('#include <map_fragment>',`#include <map_fragment>
    {vec3 a=diffuseColor.rgb;float lid=uPLid*uSHL*${SH.blink?'1.':'0.'};   // 外殼只眨眼（anim3d blinkOnly）：半閉、長時間閉眼的表情不做，手繪眼皮和原圖畫風接不上
      if(lid>.01){for(int k=0;k<2;k++){vec4 E=k==0?vec4(.2905,.804,.034,.0123):vec4(.4246,.8048,.028,.0123);vec2 dd=(vMapUv-E.xy)/E.zw;
@@ -208,7 +215,9 @@ const buildShell=(meshes,zat,W,H,art)=>{const u=PJ.uPJS.value,Mi=PJ.uPJM.value.c
  if(shell){shell.parent.remove(shell);shell.geometry.dispose()}
  shell=new THREE.SkinnedMesh(g,mt);shell.frustumCulled=false;shell.renderOrder=3;s.add(shell);shell.updateMatrixWorld(true);shell.bind(new THREE.Skeleton(sk.bones,mats.map(m=>m.clone().invert())),new THREE.Matrix4());
  shell.onBeforeRender=rr=>rr.clearDepth();{const fg=document.querySelector('.fog3d');if(fg)fg.style.display='none';const fb=document.querySelector('[data-z="0"]');if(fb){fb.style.display='none';if(zoomTo<.3){zoomTo=.66;document.querySelectorAll('[data-z]').forEach(x=>x.classList.toggle('on',x.dataset.z==='0.66'))}}}{const fb=['Hips','Spine2','Head'].map(n=>sk.bones.findIndex(b=>b.name.endsWith(n))),h0=new THREE.Vector3();fb.forEach(i=>h0.add(new THREE.Vector3().setFromMatrixPosition(sk.bones[i].matrixWorld)));h0.multiplyScalar(1/fb.length);shell.userData.fbx={fb,h0}}
- shell.userData.g={fb:shell.userData.fbx.fb,hip0:shell.userData.fbx.h0,mats,sk,VI,VW,NX,GW,GH,names:sk.bones.map(b=>b.name)};window.__shell=shell;   // 外殼一律畫在襯底模型前面（襯底只在手臂移開、傾斜看到側邊時露出來）
+ shell.userData.g={fb:shell.userData.fbx.fb,hip0:shell.userData.fbx.h0,mats,sk,VI,VW,NX,GW,GH,names:sk.bones.map(b=>b.name)};window.__shell=shell;shell.userData.pick=new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));shell.userData.u=u;r.compile(s,cam);
+ {const pr=n=>{const v=new THREE.Vector4().setFromMatrixPosition(sk.bones[fi(n)].matrixWorld);v.w=1;v.applyMatrix4(PJ.uPJM.value);return [v.x/v.w*.5+.5,v.y/v.w*.5+.5]};const a=pr('breast_l'),b=pr('breast_r'),ord=a[0]<b[0]?[0,1]:[1,0],cs=ord[0]?[b,a]:[a,b];
+  SJdef=Object.assign({b:[{c:[.42,.45],rx:.2,ry:.175},{c:[.75,.5],rx:.19,ry:.2}],max:.03,k:170,damp:5.2,soft:.9},window.__sjd||{});initSJ(ord)}   // 外殼一律畫在襯底模型前面（襯底只在手臂移開、傾斜看到側邊時露出來）
  // 右手掌和原圖沒畫到的前臂：另外再畫一次在外殼前面（揮手時手要在身體前面）
  if(SH.hand){const g2=body.geometry,n=g2.attributes.position.count,ov=new Float32Array(n),bk=body.userData.bk,SI=g2.attributes.skinIndex,SW=g2.attributes.skinWeight;
   for(let i=0;i<n;i++){let aw=0;for(let k=0;k<4;k++)if(/Right(ForeArm|Hand)/.test(sk.bones[SI.getComponent(i,k)].name))aw+=SW.getComponent(i,k);
@@ -241,7 +250,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',g=>{const m=
  {const hb=m.getObjectByName('mixamorigHead');if(hb){hb.updateWorldMatrix(true,false);eyeL=hb.worldToLocal(m.localToWorld(new THREE.Vector3(0,.9005,.066)))}}
  const NB=Q.has('nobake');
  if(!NB&&!window.__p2b)window.__p2b={RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]};
- F=createAnim(m,g.animations,{blinkOnly:!NB&&!Q.has('noshell'),kind:(!NB&&!Q.has('noshell'))?SHK:undefined,noArm:!NB&&!Q.has('noshell'),gest:(!NB&&!Q.has('noshell'))?['gaze','tilt','look','shy','closer','hip']:undefined,camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.15,leg:1.22,cdn:.04,cx:-.045},p2t:{LeftShoulder:[.035,0,0],RightShoulder:[-.035,0,0]},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
+ F=createAnim(m,g.animations,{chestP:()=>SJ&&SJ.P,onChest:brs=>{if(SJ)SJ.ord.forEach((k,i)=>{const w=brs[k]&&brs[k].wo;if(w)SJU['uJO'+i].value.copy(w)})},blinkOnly:!NB&&!Q.has('noshell'),kind:(!NB&&!Q.has('noshell'))?SHK:undefined,noArm:!NB&&!Q.has('noshell'),gest:(!NB&&!Q.has('noshell'))?['gaze','tilt','look','shy','closer','hip']:undefined,camera:cam,dom:cv,staff,face,jiggle:J,p2d:[-.35,0,-.2,-.2,0],p2s:{head:1.45,hips:1.25,chest:[2,1.25,2],sh:1.15,leg:1.22,cdn:.04,cx:-.045},p2t:{LeftShoulder:[.035,0,0],RightShoulder:[-.035,0,0]},p2b:{hair_b1:[2,1.1,2],hair_l1:[1.7,1.1,1.7],hair_r1:[1.7,1.1,1.7],sleeve_l1:[1.7,1.7,1.7],sleeve_r1:[1.7,1.7,1.7],RightArm:[1.3,1.15,1.3],LeftArm:[1.2,1.25,1.2]},p2r:[['Spine1','y',.25],['LeftArm','z',.3],['Spine','z',.15]]});if(Q.has('rest'))F.st.on=false;if(Q.has('act'))setTimeout(()=>{F.st.auto=false;F.play(Q.get('act'))},300);
  if(Q.has('tune'))openTune();
  if(face)PJ.uPLid=face.uLid;window.__pj=PJ;
  m.traverse(o=>{if(o.isMesh)projPatch(o.material,PJ)});
@@ -287,23 +296,23 @@ addEventListener('pointerdown',ask,{capture:true,once:true});addEventListener('t
 
 // ---- 調整胸部：範圍（點模型放中心、拉滑桿改大小）和彈跳（幅度、彈性、阻尼）----
 const tune=document.createElement('div');tune.id='tune';tune.hidden=true;
-tune.innerHTML=`<style>#tune{position:fixed;left:0;right:0;bottom:0;z-index:99;background:rgba(10,8,14,.92);color:#eadfc8;font-size:13px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #d4a853;max-height:46dvh;overflow:auto}
-#tune b{color:#d4a853}#tune .r{display:flex;align-items:center;gap:6px;margin:3px 0}#tune .r span{width:5.2em;flex:none}#tune .r input{flex:1;min-width:0}#tune .r i{width:3.4em;text-align:right;font-style:normal;opacity:.8}
-#tune button{background:#2a2230;color:#eadfc8;border:1px solid #6b5a3a;border-radius:6px;padding:5px 9px;font-size:13px}#tune button.on{background:#d4a853;color:#1a1410}#tune textarea{width:100%;height:3.2em;background:#16121c;color:#cfc;border:1px solid #444;font-size:11px}
+tune.innerHTML=`<style>#tune{position:fixed;left:0;right:0;bottom:0;z-index:99;background:rgba(12,10,16,.985);color:#eadfc8;font-size:13px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #d4a853;max-height:38dvh;overflow:auto}
+#tune b{color:#d4a853}#tune .r{display:flex;align-items:center;gap:6px;margin:3px 0}#tune .r span{width:7.8em;flex:none}#tune .r input{flex:1;min-width:0}#tune .r i{width:3.4em;text-align:right;font-style:normal;opacity:.8}
+#tune button{background:#2a2230;color:#eadfc8;border:1px solid #6b5a3a;border-radius:6px;padding:5px 9px;font-size:13px}#tune button.on{background:#d4a853;color:#1a1410}#tune textarea{width:100%;height:4.6em;background:#16121c;color:#cfc;border:1px solid #444;font-size:11px}
 #tuneBtn{position:fixed;right:8px;bottom:8px;z-index:98;background:rgba(20,16,24,.8);color:#d4a853;border:1px solid #d4a853;border-radius:16px;padding:5px 11px;font-size:12px}</style>
 <div class="r"><b>調整胸部</b><button data-s="0" class="on">畫面左邊</button><button data-s="1">畫面右邊</button><button id="tShake">彈一下</button><button id="tClose" style="margin-left:auto">關閉</button></div>
-<div style="opacity:.8;margin:2px 0 4px">紅色＝目前選的那一邊會動的範圍。直接點模型可以把中心移到那裡。</div>
+<div style="opacity:.8;margin:2px 0 4px">紅色＝目前選的那一邊會動的範圍。直接點圖上的位置可以把中心移到那裡。</div>
 <div id="tRows"></div>
 <div class="r"><button id="tCopy">複製數值</button><button id="tReset">重設</button><span id="tMsg" style="width:auto;opacity:.8"></span></div><textarea id="tOut" readonly></textarea>`;
 document.body.appendChild(tune);const tuneBtn=document.createElement('button');tuneBtn.id='tuneBtn';tuneBtn.textContent='調整胸部';document.body.appendChild(tuneBtn);
-const TR=[['rx','範圍寬',.02,.16,.001,1],['ry','範圍高',.02,.16,.001,1],['d','範圍深',.02,.2,.001,1],['soft','邊緣柔和',.3,3,.05,0],['max','彈跳幅度',0,.09,.001,0],['k','彈性（快慢）',40,500,5,0],['damp','阻尼（停多快）',.5,12,.1,0]];
+const TJ=()=>SJ||J;const TR0=[['rx','範圍寬',.02,.16,.001,1],['ry','範圍高',.02,.16,.001,1],['d','範圍深',.02,.2,.001,1]],TR1=[['rx','範圍寬',.04,.4,.005,1],['ry','範圍高',.04,.4,.005,1]],TRC=[['soft','邊緣柔和',.3,3,.05,0],['max','彈跳幅度',0,.09,.001,0],['k','彈性（快慢）',40,500,5,0],['damp','阻尼（停多快）',.5,12,.1,0]];
 let tSel=0;
-const tFill=()=>{const P=J.P,rows=tune.querySelector('#tRows');rows.innerHTML=TR.map(([k,n,a,b,st,per])=>{const v=per?P.b[tSel][k]:P[k];return `<div class="r"><span>${n}</span><input type="range" data-k="${k}" data-p="${per}" min="${a}" max="${b}" step="${st}" value="${v}"><i>${(+v).toFixed(st<.01?3:st<1?2:0)}</i></div>`}).join('');
+const tFill=()=>{const TR=(SJ?TR1:TR0).concat(TRC),P=TJ().P,rows=tune.querySelector('#tRows');rows.innerHTML=TR.map(([k,n,a,b,st,per])=>{const v=per?P.b[tSel][k]:P[k];return `<div class="r"><span>${n}</span><input type="range" data-k="${k}" data-p="${per}" min="${a}" max="${b}" step="${st}" value="${v}"><i>${(+v).toFixed(st<.01?3:st<1?2:0)}</i></div>`}).join('');
  tune.querySelector('#tOut').value=JSON.stringify(P)};
-function openTune(){if(!J)return;tune.hidden=false;tuneBtn.hidden=true;J.setEdit(true);J.select(tSel);J.S.onChange=tFill;tFill()}
+function openTune(){const J=TJ();if(!J)return;tune.hidden=false;tuneBtn.hidden=true;J.setEdit(true);J.select(tSel);J.S.onChange=tFill;tFill()}
 tuneBtn.onclick=openTune;
-tune.addEventListener('input',e=>{const t=e.target;if(!t.dataset.k)return;const v=+t.value;if(t.dataset.p==='1')J.P.b[tSel][t.dataset.k]=v;else J.P[t.dataset.k]=v;J.sync();J.save();t.nextElementSibling.textContent=v.toFixed(+t.step<.01?3:+t.step<1?2:0);tune.querySelector('#tOut').value=JSON.stringify(J.P)});
-tune.addEventListener('click',e=>{const t=e.target;if(t.dataset.s){tSel=+t.dataset.s;J.select(tSel);tune.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===t));tFill()}
+tune.addEventListener('input',e=>{const J=TJ(),t=e.target;if(!t.dataset.k)return;const v=+t.value;if(t.dataset.p==='1')J.P.b[tSel][t.dataset.k]=v;else J.P[t.dataset.k]=v;J.sync();J.save();t.nextElementSibling.textContent=v.toFixed(+t.step<.01?3:+t.step<1?2:0);tune.querySelector('#tOut').value=JSON.stringify(J.P)});
+tune.addEventListener('click',e=>{const J=TJ(),t=e.target;if(t.dataset.s){tSel=+t.dataset.s;J.select(tSel);tune.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===t));tFill()}
  else if(t.id==='tShake')J.shake();else if(t.id==='tClose'){tune.hidden=true;tuneBtn.hidden=false;J.setEdit(false)}
  else if(t.id==='tReset'){J.reset();tFill()}
  else if(t.id==='tCopy'){const o=tune.querySelector('#tOut');o.value=JSON.stringify(J.P);o.select();const ok=m=>tune.querySelector('#tMsg').textContent=m;(navigator.clipboard?navigator.clipboard.writeText(o.value).then(()=>ok('已複製，貼給我就可以')):Promise.reject()).catch(()=>ok('請長按下面的文字複製'))}});
@@ -345,11 +354,12 @@ const tfSet=t=>{const st=tf.style,c=cl(t,0,1.0);
  st.setProperty('--so',(t>.1&&t<1.0?1:0));st.setProperty('--sw',(120-140*cl(t,.1,.95)).toFixed(1));
  st.setProperty('--ro','0');st.setProperty('--fo','0')};
 let tfOrb=0,fitZ=0;const _hp=new THREE.Vector3(),_hq=new THREE.Vector3();const _oq=new THREE.Quaternion(),_oy=new THREE.Vector3(0,1,0),_ox=new THREE.Vector3(),_fp=new THREE.Vector3(),_fq=new THREE.Quaternion();
-const tfStart=()=>{fitZ=0;SHU.uSHL.value=0;tf.classList.remove('off');tfT=0;tfOrb=0;PJ.uPJ.value=1;bdrop.visible=true;bdrop.material.opacity=1;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
+const tfStart=()=>{if(shell)shell.visible=false;fitZ=0;SHU.uSHL.value=0;tf.classList.remove('off');tfT=0;tfOrb=0;PJ.uPJ.value=1;bdrop.visible=true;bdrop.material.opacity=1;tfKick=false;tfSet(0);want.x=0;want.y=0;if(F){F.st.auto=false;fitCam();fitW=1}};
 const tfStep=dt=>{if(Q.has('fit')){fitCam();fitW=1;tf.classList.remove('off');tf.style.opacity=Q.get('fit')||.5;return}
  SHU.uSHL.value=tfT<0?1:sm(cl(tfT,1.04,1.7));
  fitZ=(tfT>=0&&tfT<1.05)?0:fitZ+(1-fitZ)*(1-Math.exp(-dt*2.2));
- if(tfT<0){fitW=0;return}tfT+=dt;tfSet(tfT);if(tfT<1.0)fitCam();if(BAKE){PJ.uPJ.value=0;bdrop.visible=false;tfOrb=Math.sin(Math.PI*sm(cl(tfT,1.05,2.9)));if(tfT>=3.0){tfT=-1;tfOrb=0;tf.classList.add('off');if(F){F.st.auto=true;F.push(new THREE.Vector3(.02,.03,.06));setTimeout(()=>F.gesture('gaze'),500)}}else if(tfT>=TFD)tf.classList.add('off');return}
+ if(tfT<0){fitW=0;if(shell)shell.visible=true;return}tfT+=dt;tfSet(tfT);if(shell)shell.visible=tfT>=1.0;   // 2D 卡在晃的時候後面不能有同一張圖（Jay 2026-12-14）
+ if(tfT<1.0)fitCam();if(BAKE){PJ.uPJ.value=0;bdrop.visible=false;tfOrb=Math.sin(Math.PI*sm(cl(tfT,1.05,2.9)));if(tfT>=3.0){tfT=-1;tfOrb=0;tf.classList.add('off');if(F){F.st.auto=true;F.push(new THREE.Vector3(.02,.03,.06));setTimeout(()=>F.gesture('gaze'),500)}}else if(tfT>=TFD)tf.classList.add('off');return}
  fitW=1-sm(cl(tfT,2.2,TFE));PJ.uPJ.value=1-sm(cl(tfT,1.8,2.6));bdrop.material.opacity=1-sm(cl(tfT,1.0,1.6));bdrop.visible=bdrop.material.opacity>.002;tfOrb=sm(cl(tfT,1.5,2.3));   // 洞開完之前 3D 維持 2D 的構圖，之後才慢慢滑回平常的鏡頭
 
  if(!tfKick&&tfT>=2.4){tfKick=true;if(F){F.push(new THREE.Vector3(.02,.03,.06));}if(J&&J.shake)J.shake()}
